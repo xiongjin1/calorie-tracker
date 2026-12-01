@@ -282,15 +282,20 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
               </div>
 
               <div className="chip-row">
-                {[0.5, 1, 1.5, 2].map((mult) => {
-                  const g = Math.round(selectedFood.defaultPortionGrams * mult);
+                {[
+                  { label: '半份', mult: 0.5 },
+                  { label: '整份', mult: 1 },
+                  { label: '一份半', mult: 1.5 },
+                  { label: '两份', mult: 2 },
+                ].map((opt) => {
+                  const g = Math.round(selectedFood.defaultPortionGrams * opt.mult);
                   return (
                     <button
-                      key={mult}
+                      key={opt.mult}
                       className={`chip ${grams === g ? 'active' : ''}`}
                       onClick={() => setGrams(g)}
                     >
-                      {mult}份 ({g}g)
+                      {opt.label} ({g}g)
                     </button>
                   );
                 })}

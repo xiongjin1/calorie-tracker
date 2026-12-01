@@ -51,7 +51,23 @@ interface EditableItem extends RecognizedFoodItem {
   multiplier: number;
 }
 
-const MULTIPLIERS = [0.25, 0.5, 0.75, 1, 1.5, 2];
+const SOLO_PORTIONS: Array<{ label: string; mult: number }> = [
+  { label: '尝几口', mult: 0.25 },
+  { label: '吃一半', mult: 0.5 },
+  { label: '大半份', mult: 0.75 },
+  { label: '全吃完', mult: 1 },
+  { label: '一份半', mult: 1.5 },
+  { label: '双倍', mult: 2 },
+];
+
+const SHARED_PORTIONS: Array<{ label: string; mult: number }> = [
+  { label: '尝两口', mult: 0.25 },
+  { label: '少吃点', mult: 0.5 },
+  { label: '正常夹', mult: 1 },
+  { label: '多夹了点', mult: 1.5 },
+  { label: '主吃这道', mult: 2 },
+];
+
 const DINER_OPTIONS = [1, 2, 3, 4, 6, 8];
 const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const QUICK_EXAMPLES = [
@@ -378,24 +394,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             </button>
           </div>
 
-          {/* Meal type selector */}
-          <div className="chip-row">
-            {MEALS.map((m) => (
-              <button
-                key={m}
-                className={`chip ${mealType === m ? 'active' : ''}`}
-                onClick={() => setMealType(m)}
-              >
-                {MEAL_CONFIG[m].emoji} {MEAL_CONFIG[m].label}
-              </button>
-            ))}
-          </div>
-
-          {/* Solo vs Multi-person Dining Selector (聚餐整桌分摊) */}
+          {/* Solo vs Multi-person Dining Selector — placed prominently near top */}
           <div
             style={{
-              background: 'var(--surface-soft)',
-              border: '1px solid var(--border)',
+              background: 'var(--primary-soft)',
+              border: '1px solid #A7F3D0',
               borderRadius: 12,
               padding: '10px 12px',
               display: 'flex',
@@ -410,15 +413,15 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 justifyContent: 'space-between',
                 fontSize: 12,
                 fontWeight: 700,
-                color: 'var(--text)',
+                color: '#065F46',
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                 <Users size={14} color="#059669" />
-                用餐人数（聚餐拍整桌必选）
+                这顿几个人吃？（聚餐拍整桌必选）
               </span>
-              <span style={{ fontSize: 11, color: 'var(--primary-dark)' }}>
-                {dinersCount === 1 ? '一人独享' : `${dinersCount}人聚餐 · 按 1/${dinersCount} 分摊`}
+              <span style={{ fontSize: 11, color: '#047857' }}>
+                {dinersCount === 1 ? '自己吃' : `${dinersCount}人分着吃`}
               </span>
             </div>
             <div className="chip-row">
@@ -426,13 +429,30 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 <button
                   key={n}
                   className={`chip ${dinersCount === n ? 'active' : ''}`}
-                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: 12,
+                    background: dinersCount === n ? 'var(--primary)' : '#fff',
+                  }}
                   onClick={() => handleSelectDiners(n)}
                 >
-                  {n === 1 ? '一人食' : `${n}人聚餐`}
+                  {n === 1 ? '自己吃' : `${n}人聚餐`}
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Meal type selector */}
+          <div className="chip-row">
+            {MEALS.map((m) => (
+              <button
+                key={m}
+                className={`chip ${mealType === m ? 'active' : ''}`}
+                onClick={() => setMealType(m)}
+              >
+                {MEAL_CONFIG[m].emoji} {MEAL_CONFIG[m].label}
+              </button>
+            ))}
           </div>
 
           {/* API status hint */}
@@ -705,15 +725,17 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>我吃了:</span>
-                          {MULTIPLIERS.map((m) => (
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            {dinersCount > 1 ? '这道菜我吃了:' : '实际吃了:'}
+                          </span>
+                          {(dinersCount > 1 ? SHARED_PORTIONS : SOLO_PORTIONS).map((opt) => (
                             <button
-                              key={m}
-                              className={`chip ${item.multiplier === m ? 'active' : ''}`}
-                              style={{ padding: '3px 8px', fontSize: 11 }}
-                              onClick={() => updateMultiplier(item.id, m)}
+                              key={opt.mult}
+                              className={`chip ${Math.abs(item.multiplier - opt.mult) < 0.05 ? 'active' : ''}`}
+                              style={{ padding: '3px 9px', fontSize: 11 }}
+                              onClick={() => updateMultiplier(item.id, opt.mult)}
                             >
-                              {m === 0.25 ? '尝两口' : `${m}x`}
+                              {opt.label}
                             </button>
                           ))}
                         </div>
