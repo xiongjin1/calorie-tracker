@@ -524,29 +524,29 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
           {!aiSettings.apiKey.trim() ? (
             <div
               style={{
-                background: 'var(--amber-soft)',
-                border: '1px solid #FDE68A',
+                background: 'var(--danger-soft)',
+                border: '1px solid #FECACA',
                 borderRadius: 12,
-                padding: '10px 12px',
+                padding: '11px 12px',
                 fontSize: 12,
-                color: 'var(--amber-text)',
+                color: 'var(--danger-text)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 8,
               }}
             >
-              <span>未配置 AI Key，当前使用「演示模式」</span>
+              <span>尚未填写 API Key，请先配置后再识图/估算</span>
               <button
                 className="chip"
-                style={{ background: '#fff', color: 'var(--amber-text)', borderColor: '#FCD34D' }}
+                style={{ background: '#fff', color: 'var(--danger-text)', borderColor: '#FCA5A5' }}
                 onClick={() => {
                   onClose();
                   onGoToSettings();
                 }}
               >
                 <Settings size={12} style={{ verticalAlign: '-2px', marginRight: 3 }} />
-                配置 DeepSeek / AI
+                立即配置
               </button>
             </div>
           ) : (
@@ -577,6 +577,50 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
               >
                 切换模型
               </button>
+            </div>
+          )}
+
+          {/* DeepSeek text-only model warning when user is in Photo tab */}
+          {mode === 'photo' && aiSettings.apiKey.trim() && isDeepSeekTextDefault && (
+            <div
+              style={{
+                background: 'var(--amber-soft)',
+                border: '1px solid #FDE68A',
+                borderRadius: 12,
+                padding: '10px 12px',
+                fontSize: 12,
+                color: 'var(--amber-text)',
+                lineHeight: 1.55,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div>
+                <strong>提示：</strong>你当前配置的是 DeepSeek 官方文本模型（<code>{aiSettings.model}</code>），不支持直接传照片。
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  className="chip active"
+                  style={{ fontSize: 12 }}
+                  onClick={() => {
+                    setMode('text');
+                    setError(null);
+                  }}
+                >
+                  切到 DeepSeek 文字估算
+                </button>
+                <button
+                  className="chip"
+                  style={{ background: '#fff', fontSize: 12 }}
+                  onClick={() => {
+                    onClose();
+                    onGoToSettings();
+                  }}
+                >
+                  去换支持识图的模型
+                </button>
+              </div>
             </div>
           )}
 

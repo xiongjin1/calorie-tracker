@@ -348,39 +348,11 @@ export async function estimateFoodFromText(
     throw new Error('请先输入你吃了什么，例如“一碗牛肉面加一个卤蛋”');
   }
 
-  const diners = Math.max(1, ctx?.dinersCount || 1);
-  const remKcal = Math.max(0, Math.round(ctx?.remainingCalories ?? 600));
-
   if (!settings.apiKey.trim()) {
-    await new Promise((r) => setTimeout(r, 700));
-    const factor = 1 / diners;
-    const baseItems: RecognizedFoodItem[] =
-      diners > 1
-        ? [
-            { name: '白灼虾（人均份）', estimatedGrams: Math.round(360 * factor), calories: Math.round(335 * factor), protein: Math.round(74 * factor * 10) / 10, carbs: Math.round(3 * factor * 10) / 10, fat: Math.round(3 * factor * 10) / 10, confidence: 'medium' },
-            { name: '红烧肉（人均份）', estimatedGrams: Math.round(300 * factor), calories: Math.round(1080 * factor), protein: Math.round(36 * factor * 10) / 10, carbs: Math.round(25 * factor * 10) / 10, fat: Math.round(93 * factor * 10) / 10, confidence: 'medium' },
-            { name: '清炒西兰花（人均份）', estimatedGrams: Math.round(320 * factor), calories: Math.round(115 * factor), protein: Math.round(9.6 * factor * 10) / 10, carbs: Math.round(16.6 * factor * 10) / 10, fat: Math.round(1.9 * factor * 10) / 10, confidence: 'medium' },
-            { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
-          ]
-        : [
-            { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
-            { name: '卤牛肉', estimatedGrams: 100, calories: 145, protein: 26.0, carbs: 1.0, fat: 4.0, confidence: 'medium' },
-            { name: '水煮鸡蛋', estimatedGrams: 55, calories: 79, protein: 7.3, carbs: 0.6, fat: 5.2, confidence: 'medium' },
-          ];
-
-    return {
-      isDemo: true,
-      isSharedTable: diners > 1,
-      providerLabel: '演示模式（填入 DeepSeek Key 即可开启真实估算）',
-      summary: `当前为演示拆分结果。在「设置」填入 DeepSeek API Key 后，即可精准识别整桌菜品与个人份额。`,
-      diningAdvice:
-        diners > 1
-          ? `已按 ${diners} 人聚餐自动分摊人均份量。你今日还剩 ${remKcal} kcal：建议多吃白灼虾和西兰花，红烧肉浅尝 1-2 块（可点下方 0.25x 或直接点「按剩余预算自动推荐」）。`
-          : `你今日还剩 ${remKcal} kcal，这顿搭配蛋白充足，可直接记录或微调每道菜份量。`,
-      items: baseItems,
-    };
+    throw new Error('尚未配置 API Key，请先前往「设置 → AI 模型配置」填入 DeepSeek 或其他模型的 API Key');
   }
 
+  const diners = Math.max(1, ctx?.dinersCount || 1);
   const prompt = buildSystemPrompt(ctx);
 
   if (settings.provider === 'gemini') {
@@ -479,68 +451,16 @@ export async function estimateFoodFromText(
   };
 }
 
-async function recognizeInDemoMode(
-  fileName: string,
-  ctx?: DiningContext
-): Promise<RecognitionResult> {
-  await new Promise((r) => setTimeout(r, 850));
-  const diners = Math.max(1, ctx?.dinersCount || 1);
-  const remKcal = Math.max(0, Math.round(ctx?.remainingCalories ?? 600));
-  const factor = 1 / diners;
-
-  if (diners > 1) {
-    return {
-      isDemo: true,
-      isSharedTable: true,
-      providerLabel: '演示模式（未配置 API Key）',
-      summary: `当前为 ${diners} 人聚餐演示结果，已按人均 1/${diners} 折算每道菜热量。`,
-      diningAdvice: `你今日还剩 ${remKcal} kcal：聚餐建议优先多吃白灼虾和清炒西兰花，高油菜（红烧肉）浅尝 1-2 块；也可直接点击下方「按剩余预算推荐我能吃多少」一键分配！`,
-      items: [
-        { name: '白灼虾', estimatedGrams: Math.round(360 * factor), calories: Math.round(335 * factor), protein: Math.round(74 * factor * 10) / 10, carbs: Math.round(3 * factor * 10) / 10, fat: Math.round(3 * factor * 10) / 10, confidence: 'medium' },
-        { name: '红烧肉', estimatedGrams: Math.round(320 * factor), calories: Math.round(1152 * factor), protein: Math.round(38 * factor * 10) / 10, carbs: Math.round(27 * factor * 10) / 10, fat: Math.round(99 * factor * 10) / 10, confidence: 'medium' },
-        { name: '清炒西兰花', estimatedGrams: Math.round(300 * factor), calories: Math.round(108 * factor), protein: Math.round(9 * factor * 10) / 10, carbs: Math.round(15.6 * factor * 10) / 10, fat: Math.round(1.8 * factor * 10) / 10, confidence: 'medium' },
-        { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
-      ],
-    };
-  }
-
-  const lower = fileName.toLowerCase();
-  if (lower.includes('salad') || lower.includes('沙拉')) {
-    return {
-      isDemo: true,
-      providerLabel: '演示模式（未配置 API Key）',
-      summary: '当前为演示识别结果（配置 AI API Key 后即可真实识别任意食物照片）。这顿搭配高蛋白低脂，很适合减脂期！',
-      diningAdvice: `你今日还剩 ${remKcal} kcal，这碗沙拉完全在预算内，可放心吃完。`,
-      items: [
-        { name: '香煎鸡胸肉', estimatedGrams: 150, calories: 200, protein: 36.9, carbs: 0.8, fat: 4.5, confidence: 'medium' },
-        { name: '轻食蔬菜沙拉', estimatedGrams: 200, calories: 68, protein: 3.2, carbs: 8.5, fat: 2.4, confidence: 'medium' },
-        { name: '水煮鸡蛋', estimatedGrams: 55, calories: 79, protein: 7.3, carbs: 0.6, fat: 5.2, confidence: 'medium' },
-      ],
-    };
-  }
-
-  return {
-    isDemo: true,
-    providerLabel: '演示模式（未配置 API Key）',
-    summary:
-      '当前为演示识别结果（前往「设置」填入 DeepSeek / Gemini / 智谱 / 通义千问 Key 即可开启真实 AI 估算）。',
-    diningAdvice: `你今日还剩 ${remKcal} kcal，如果这是多人聚餐整桌菜，点上方「用餐人数」即可一键按人均分摊！`,
-    items: [
-      { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
-      { name: '香煎鸡胸肉', estimatedGrams: 140, calories: 186, protein: 34.4, carbs: 0.7, fat: 4.2, confidence: 'medium' },
-      { name: '清炒西兰花', estimatedGrams: 150, calories: 54, protein: 4.5, carbs: 7.8, fat: 0.9, confidence: 'medium' },
-    ],
-  };
-}
-
 export async function recognizeFoodFromImage(
   image: CompressedImage,
   settings: AISettings,
-  fileName = '',
+  _fileName = '',
   ctx?: DiningContext
 ): Promise<RecognitionResult> {
   if (!settings.apiKey.trim()) {
-    return recognizeInDemoMode(fileName, ctx);
+    throw new Error(
+      '尚未配置识图 API Key，无法识别真实照片。请先前往「设置 → AI 模型配置」填入 智谱 GLM-4V / 通义千问 Qwen-VL / Gemini 的 API Key！'
+    );
   }
 
   if (settings.provider === 'gemini') {

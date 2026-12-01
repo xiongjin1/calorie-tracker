@@ -377,7 +377,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 placeholder={providerMeta.keyPlaceholder}
                 value={aiSettings.apiKey}
                 onChange={(e) =>
-                  onUpdateAISettings({ ...aiSettings, apiKey: e.target.value })
+                  onUpdateAISettings({ ...aiSettings, apiKey: e.target.value.trim() })
                 }
               />
               <button
