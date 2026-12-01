@@ -323,6 +323,25 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, name } : it)));
   };
 
+  const updateExactGrams = (id: string, grams: number) => {
+    const safeGrams = Math.max(1, Math.min(5000, Math.round(grams || 0)));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const ratio = safeGrams / Math.max(1, item.baseGrams);
+        return {
+          ...item,
+          multiplier: Math.round(ratio * 100) / 100,
+          estimatedGrams: safeGrams,
+          calories: Math.round(item.baseCalories * ratio),
+          protein: Math.round(item.baseProtein * ratio * 10) / 10,
+          carbs: Math.round(item.baseCarbs * ratio * 10) / 10,
+          fat: Math.round(item.baseFat * ratio * 10) / 10,
+        };
+      })
+    );
+  };
+
   const removeItem = (id: string) => {
     setItems((prev) => prev.filter((it) => it.id !== id));
   };
@@ -594,7 +613,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 className="input"
                 rows={3}
                 style={{ resize: 'none', lineHeight: 1.5 }}
-                placeholder="输入吃了什么，聚餐直接列整桌菜（如：4人聚餐，一盘白灼虾、一份红烧肉、清炒西兰花、一碗米饭）..."
+                placeholder="输入吃了什么，也支持直接输入配料表/营养成分表（如：能量1850千焦/100g，蛋白8g，净含量65g，吃了整包）..."
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
               />
@@ -716,10 +735,29 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                             value={item.name}
                             onChange={(e) => updateName(item.id, e.target.value)}
                           />
-                          <div style={{ textAlign: 'right', minWidth: 68 }}>
+                          <div style={{ textAlign: 'right', minWidth: 82 }}>
                             <div style={{ fontWeight: 800, fontSize: 15 }}>{item.calories} kcal</div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              约 {item.estimatedGrams}g
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, marginTop: 2 }}>
+                              <input
+                                type="number"
+                                min={1}
+                                max={5000}
+                                aria-label="精确克重"
+                                value={item.estimatedGrams}
+                                onChange={(e) => updateExactGrams(item.id, Number(e.target.value))}
+                                style={{
+                                  width: 52,
+                                  padding: '1px 4px',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  textAlign: 'right',
+                                  border: '1px solid var(--border)',
+                                  borderRadius: 6,
+                                  background: '#fff',
+                                  color: 'var(--text)',
+                                }}
+                              />
+                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>g</span>
                             </div>
                           </div>
                           <button

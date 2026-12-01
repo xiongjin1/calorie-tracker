@@ -49,7 +49,8 @@ function resizeToDataUrl(
 
 export async function compressFoodImage(file: File): Promise<CompressedImage> {
   const img = await loadImage(file);
-  const apiDataUrl = resizeToDataUrl(img, 1024, 0.82);
+  // 1536px @ 0.90 keeps nutrition facts & ingredients label text razor-sharp for Vision AI
+  const apiDataUrl = resizeToDataUrl(img, 1536, 0.9);
   const thumbDataUrl = resizeToDataUrl(img, 160, 0.65);
   const apiBase64 = apiDataUrl.replace(/^data:image\/\w+;base64,/, '');
 

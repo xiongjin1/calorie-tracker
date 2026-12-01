@@ -90,11 +90,17 @@ ${diningRule}
   ]
 }
 
+【营养成分表 / 配料表精准计算规则（非常重要！）】
+如果图片或文字包含食品包装的【营养成分表】或【配料表】：
+1. **严防千焦(kJ)与千卡(kcal)混淆**：中国食品营养成分表几乎全部使用「千焦 (kJ)」，必须严格换算：千卡(kcal) = 千焦(kJ) ÷ 4.184（例如 1674 kJ = 400 kcal）！绝对不可把 kJ 数值直接填进 calories！
+2. **严防基准单位混淆**：仔细看表头是「每100克(g) / 每100毫升(mL)」还是「每份(如30g)」。如果能看到包装净含量（如净含量 65g / 250mL），请按净含量换算出【整包/整瓶】的总热量与三大营养素，并把 estimatedGrams 设为净含量；如果没看到净含量，就按表头基准（如 100g 或每份克重）精准输出。
+3. **透明展示换算过程**：在 summary 中写清楚换算公式（例如：“表头 1850 kJ/100g ÷ 4.184 = 442 kcal/100g，按净含量 50g 计算 = 221 kcal”），并顺便点评配料表中的高糖/反式脂肪/代可可脂/高钠风险。
+
 【严格准确性要求】
 1. 严禁臆造或编造图片/文字中未出现的食物；只列出实际看到或用户提到的食物。
-2. calories、protein、carbs、fat 必须是按 estimatedGrams 实际克重换算后的总数值（绝对不要直接填每 100g 的数值！）。
-3. 能量必须与三大营养素自洽：calories 应约等于 protein×4 + carbs×4 + fat×9（误差不超过 15%）。
-4. estimatedGrams、calories、protein、carbs、fat 必须是纯数字，不要带 "g"、"kcal" 等单位。
+2. calories、protein、carbs、fat 必须是按 estimatedGrams 实际克重换算后的总数值（绝对不要直接填每 100g 的数值，除非 estimatedGrams 本身就是 100！）。
+3. 能量必须与三大营养素自洽：calories（单位 kcal）应约等于 protein×4 + carbs×4 + fat×9（误差不超过 15%）。
+4. estimatedGrams、calories、protein、carbs、fat 必须是纯数字，不要带 "g"、"kcal"、"kJ" 等单位。
 5. 如果内容与食物无关，items 返回空数组，并在 summary 中温和提示。`;
 }
 
@@ -144,10 +150,14 @@ function normalizeItems(rawItems: unknown[]): RecognizedFoodItem[] {
       const fat = Math.max(0, Math.round(parseSafeNumber(item.fat, 0) * 10) / 10);
       let calories = Math.max(0, Math.round(parseSafeNumber(item.calories, 0)));
 
-      // Atwater fallback: if model returned 0 calories but non-zero macros, compute from macros
+      // Atwater consistency check:
+      // 1) If model returned 0 calories but non-zero macros, compute from macros.
+      // 2) If model mistakenly output kJ instead of kcal (~4.184x macroKcal), auto-convert kJ -> kcal!
       const macroKcal = Math.round(protein * 4 + carbs * 4 + fat * 9);
       if (calories === 0 && macroKcal > 0) {
         calories = macroKcal;
+      } else if (macroKcal >= 30 && calories > macroKcal * 3.4 && calories < macroKcal * 4.9) {
+        calories = Math.round(calories / 4.184);
       }
 
       return {
