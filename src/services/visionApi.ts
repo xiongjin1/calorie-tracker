@@ -104,26 +104,52 @@ ${diningRule}
 5. 如果内容与食物无关，items 返回空数组，并在 summary 中温和提示。`;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 45000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, cache: 'no-store', signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('AI 响应超时（45秒），请检查网络连接或稍后重试');
+    }
+    throw new Error('网络请求失败，请检查网络或 API Base URL 是否可访问');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function extractJsonObject(text: string): {
   summary?: string;
   diningAdvice?: string;
   isSharedTable?: boolean;
   items?: unknown[];
 } {
-  const cleaned = text.trim();
+  // Strip <think>...</think> reasoning blocks (e.g. DeepSeek-R1 / Qwen-QwQ)
+  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const tryParse = (str: string) => {
+    // Remove accidental trailing commas before } or ]
+    const sanitized = str.replace(/,\s*([}\]])/g, '$1');
+    return JSON.parse(sanitized);
+  };
+
   try {
-    return JSON.parse(cleaned);
+    return tryParse(cleaned);
   } catch {
     const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
     if (fenceMatch) {
-      return JSON.parse(fenceMatch[1].trim());
+      return tryParse(fenceMatch[1].trim());
     }
     const firstBrace = cleaned.indexOf('{');
     const lastBrace = cleaned.lastIndexOf('}');
     if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+      return tryParse(cleaned.slice(firstBrace, lastBrace + 1));
     }
-    throw new Error('AI 返回内容不是有效的 JSON 格式');
+    throw new Error('AI 返回内容不是有效的 JSON 格式，请重试');
   }
 }
 
@@ -187,7 +213,7 @@ async function recognizeWithGemini(
   );
   const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -205,7 +231,7 @@ async function recognizeWithGemini(
         },
       ],
       generationConfig: {
-        temperature: 0.2,
+        temperature: 0,
         responseMimeType: 'application/json',
       },
     }),
@@ -247,9 +273,8 @@ async function recognizeWithOpenAICompatible(
   const baseUrl = (settings.baseUrl.trim() || preset.defaultBaseUrl).replace(/\/+$/, '');
   const url = `${baseUrl}/chat/completions`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
-    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.apiKey.trim()}`,
@@ -366,7 +391,7 @@ export async function estimateFoodFromText(
     );
     const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
 
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -376,7 +401,7 @@ export async function estimateFoodFromText(
           },
         ],
         generationConfig: {
-          temperature: 0.2,
+          temperature: 0,
           responseMimeType: 'application/json',
         },
       }),
@@ -406,22 +431,28 @@ export async function estimateFoodFromText(
   const baseUrl = (settings.baseUrl.trim() || preset.defaultBaseUrl).replace(/\/+$/, '');
   const url = `${baseUrl}/chat/completions`;
 
-  const res = await fetch(url, {
+  const isReasoner = model.toLowerCase().includes('reasoner');
+  const payload: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: 'system', content: prompt },
+      { role: 'user', content: `我这顿吃了（${diners}人用餐）：${trimmed}` },
+    ],
+  };
+  if (!isReasoner) {
+    payload.temperature = 0;
+    if (settings.provider === 'deepseek') {
+      payload.response_format = { type: 'json_object' };
+    }
+  }
+
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
-    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.apiKey.trim()}`,
     },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      response_format: settings.provider === 'deepseek' ? { type: 'json_object' } : undefined,
-      messages: [
-        { role: 'system', content: prompt },
-        { role: 'user', content: `我这顿吃了（${diners}人用餐）：${trimmed}` },
-      ],
-    }),
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {

@@ -49,6 +49,7 @@ interface EditableItem extends RecognizedFoodItem {
   baseCarbs: number;
   baseFat: number;
   multiplier: number;
+  gramsInput: string;
 }
 
 const SOLO_PORTIONS: Array<{ label: string; mult: number }> = [
@@ -134,6 +135,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
         baseCarbs: item.carbs,
         baseFat: item.fat,
         multiplier: 1,
+        gramsInput: String(item.estimatedGrams),
       }))
     );
   };
@@ -159,6 +161,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             baseFat: nextBaseFat,
             multiplier: 1,
             estimatedGrams: nextBaseGrams,
+            gramsInput: String(nextBaseGrams),
             calories: nextBaseCalories,
             protein: nextBaseProtein,
             carbs: nextBaseCarbs,
@@ -212,10 +215,12 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
         if (sum <= remainingCalories) break;
         working = working.map((it) => {
           if (it.id !== candidate.id || it.multiplier <= targetMult) return it;
+          const nextG = Math.max(1, Math.round(it.baseGrams * targetMult));
           return {
             ...it,
             multiplier: targetMult,
-            estimatedGrams: Math.max(1, Math.round(it.baseGrams * targetMult)),
+            estimatedGrams: nextG,
+            gramsInput: String(nextG),
             calories: Math.round(it.baseCalories * targetMult),
             protein: Math.round(it.baseProtein * targetMult * 10) / 10,
             carbs: Math.round(it.baseCarbs * targetMult * 10) / 10,
@@ -231,10 +236,12 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
       const ratio = remainingCalories / afterTrim;
       working = working.map((it) => {
         const m = Math.max(0.1, Math.round(it.multiplier * ratio * 100) / 100);
+        const nextG = Math.max(1, Math.round(it.baseGrams * m));
         return {
           ...it,
           multiplier: m,
-          estimatedGrams: Math.max(1, Math.round(it.baseGrams * m)),
+          estimatedGrams: nextG,
+          gramsInput: String(nextG),
           calories: Math.round(it.baseCalories * m),
           protein: Math.round(it.baseProtein * m * 10) / 10,
           carbs: Math.round(it.baseCarbs * m * 10) / 10,
@@ -303,19 +310,20 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
 
   const updateMultiplier = (id: string, mult: number) => {
     setItems((prev) =>
-      prev.map((item) =>
-        item.id !== id
-          ? item
-          : {
-              ...item,
-              multiplier: mult,
-              estimatedGrams: Math.max(1, Math.round(item.baseGrams * mult)),
-              calories: Math.round(item.baseCalories * mult),
-              protein: Math.round(item.baseProtein * mult * 10) / 10,
-              carbs: Math.round(item.baseCarbs * mult * 10) / 10,
-              fat: Math.round(item.baseFat * mult * 10) / 10,
-            }
-      )
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextG = Math.max(1, Math.round(item.baseGrams * mult));
+        return {
+          ...item,
+          multiplier: mult,
+          estimatedGrams: nextG,
+          gramsInput: String(nextG),
+          calories: Math.round(item.baseCalories * mult),
+          protein: Math.round(item.baseProtein * mult * 10) / 10,
+          carbs: Math.round(item.baseCarbs * mult * 10) / 10,
+          fat: Math.round(item.baseFat * mult * 10) / 10,
+        };
+      })
     );
   };
 
@@ -323,14 +331,20 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, name } : it)));
   };
 
-  const updateExactGrams = (id: string, grams: number) => {
-    const safeGrams = Math.max(1, Math.min(5000, Math.round(grams || 0)));
+  const handleGramsInputChange = (id: string, raw: string) => {
+    const cleaned = raw.replace(/[^\d]/g, '').slice(0, 4);
+    const parsed = Number(cleaned);
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
+        if (!cleaned || parsed <= 0) {
+          return { ...item, gramsInput: cleaned };
+        }
+        const safeGrams = Math.min(5000, parsed);
         const ratio = safeGrams / Math.max(1, item.baseGrams);
         return {
           ...item,
+          gramsInput: String(safeGrams),
           multiplier: Math.round(ratio * 100) / 100,
           estimatedGrams: safeGrams,
           calories: Math.round(item.baseCalories * ratio),
@@ -339,6 +353,16 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
           fat: Math.round(item.baseFat * ratio * 10) / 10,
         };
       })
+    );
+  };
+
+  const handleGramsInputBlur = (id: string) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id && (!item.gramsInput || Number(item.gramsInput) <= 0)
+          ? { ...item, gramsInput: String(item.estimatedGrams) }
+          : item
+      )
     );
   };
 
@@ -407,8 +431,13 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
               className={`segment-btn ${mode === 'photo' ? 'active' : ''}`}
               style={{ fontSize: 13 }}
               onClick={() => {
-                setMode('photo');
-                setError(null);
+                if (mode !== 'photo') {
+                  setMode('photo');
+                  setError(null);
+                  setResult(null);
+                  setItems([]);
+                  setAutoScaledNotice(null);
+                }
               }}
             >
               📸 拍照识图
@@ -417,8 +446,13 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
               className={`segment-btn ${mode === 'text' ? 'active' : ''}`}
               style={{ fontSize: 13 }}
               onClick={() => {
-                setMode('text');
-                setError(null);
+                if (mode !== 'text') {
+                  setMode('text');
+                  setError(null);
+                  setResult(null);
+                  setItems([]);
+                  setAutoScaledNotice(null);
+                }
               }}
             >
               ✍️ 文字描述 (DeepSeek)
@@ -739,12 +773,12 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                             <div style={{ fontWeight: 800, fontSize: 15 }}>{item.calories} kcal</div>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, marginTop: 2 }}>
                               <input
-                                type="number"
-                                min={1}
-                                max={5000}
+                                type="text"
+                                inputMode="numeric"
                                 aria-label="精确克重"
-                                value={item.estimatedGrams}
-                                onChange={(e) => updateExactGrams(item.id, Number(e.target.value))}
+                                value={item.gramsInput}
+                                onChange={(e) => handleGramsInputChange(item.id, e.target.value)}
+                                onBlur={() => handleGramsInputBlur(item.id)}
                                 style={{
                                   width: 52,
                                   padding: '1px 4px',

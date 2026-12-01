@@ -71,7 +71,7 @@ select {
 
 .main-content {
   flex: 1;
-  padding: 14px 16px calc(92px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 16px calc(108px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -879,8 +879,9 @@ select {
 }
 
 .modal-body {
-  padding: 16px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 18px calc(24px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 14px;
