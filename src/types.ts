@@ -127,9 +127,18 @@ export interface RecognizedFoodItem {
   confidence?: 'high' | 'medium' | 'low';
 }
 
+export interface DiningContext {
+  dinersCount: number; // 1 = solo, >1 = shared table
+  remainingCalories: number;
+  remainingProtein: number;
+  goalLabel: string;
+}
+
 export interface RecognitionResult {
   items: RecognizedFoodItem[];
   summary: string;
+  diningAdvice?: string;
+  isSharedTable?: boolean;
   isDemo: boolean;
   providerLabel: string;
 }

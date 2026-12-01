@@ -1,4 +1,10 @@
-import type { AIProvider, AISettings, RecognitionResult, RecognizedFoodItem } from '../types';
+import type {
+  AIProvider,
+  AISettings,
+  DiningContext,
+  RecognitionResult,
+  RecognizedFoodItem,
+} from '../types';
 import type { CompressedImage } from '../utils/image';
 
 export const PROVIDER_PRESETS: Record<
@@ -50,11 +56,27 @@ export const PROVIDER_PRESETS: Record<
   },
 };
 
-const SYSTEM_PROMPT = `你是一位专业的中国注册营养师与食物热量估算专家。请根据用户提供的食物照片或文字描述，识别/拆分所有食物、菜品与饮品，并估算每种食物的重量（克）以及对应的热量（千卡 kcal）和三大营养素（蛋白质、碳水化合物、脂肪，单位克）。
+function buildSystemPrompt(ctx?: DiningContext): string {
+  const diners = Math.max(1, ctx?.dinersCount || 1);
+  const remKcal = Math.max(0, Math.round(ctx?.remainingCalories ?? 600));
+  const remProtein = Math.max(0, Math.round(ctx?.remainingProtein ?? 40));
+  const goalLabel = ctx?.goalLabel || '减脂';
+
+  const diningRule =
+    diners > 1
+      ? `用户当前是【${diners}人聚餐/拼桌】，照片或描述可能是整桌共享菜品。请先估算每一道菜的【整盘/整份】重量与热量，然后 items 中直接返回【单人平均份量（即整份 ÷ ${diners}）】的克重和热量！同时必须在 diningAdvice 中结合用户剩余预算（还可摄入 ${remKcal} kcal、还差 ${remProtein}g 蛋白、目标「${goalLabel}」），具体告诉用户：这桌菜里哪几道可以多吃（高蛋白/低卡）、哪几道最多夹几口、主食吃多少刚好不超标。`
+      : `用户当前是【一人食】。但如果照片明显是一大桌多人聚餐菜品，请将 isSharedTable 设为 true 并在 diningAdvice 里提醒用户点击「聚餐人数」分摊；同时结合用户剩余预算（还可摄入 ${remKcal} kcal、还差 ${remProtein}g 蛋白、目标「${goalLabel}」），给出“这顿自己建议吃多少”的具体建议。`;
+
+  return `你是一位专业的中国注册营养师与食物热量估算专家。请根据用户提供的食物照片或文字描述，识别/拆分所有食物、菜品与饮品，并估算重量（克）、热量（千卡 kcal）和三大营养素（蛋白质、碳水化合物、脂肪，单位克）。
+
+【当前用餐场景与预算】
+${diningRule}
 
 请严格只返回一个 JSON 对象，不要包含任何额外的 Markdown 说明文字，格式如下：
 {
-  "summary": "一句话简短营养点评（例如：蛋白质充足，但油脂偏高，建议晚餐清淡些）",
+  "isSharedTable": ${diners > 1 ? 'true' : 'false'},
+  "summary": "一句话简短营养点评",
+  "diningAdvice": "结合用户今日剩余 ${remKcal} kcal 与 ${remProtein}g 蛋白的具体进食分配建议（例如：优先吃清蒸鱼和西兰花，红烧肉最多2块，米饭半碗刚好不超标）",
   "items": [
     {
       "name": "食物中文名称（如：白米饭、香煎鸡胸肉、清炒西兰花）",
@@ -69,12 +91,18 @@ const SYSTEM_PROMPT = `你是一位专业的中国注册营养师与食物热量
 }
 
 要求：
-1. 尽量把主食、肉类、蔬菜、饮品拆分成独立条目，方便用户单独微调份量。
+1. 尽量把主食、肉类、蔬菜、饮品拆分成独立条目，方便用户单独微调自己吃了多少。
 2. estimatedGrams、calories、protein、carbs、fat 必须是合法的数字（非字符串）。
 3. 参考《中国食物成分表》标准估算中餐常见油盐热量。
 4. 如果内容与食物无关，items 返回空数组，并在 summary 中温和提示。`;
+}
 
-function extractJsonObject(text: string): { summary?: string; items?: unknown[] } {
+function extractJsonObject(text: string): {
+  summary?: string;
+  diningAdvice?: string;
+  isSharedTable?: boolean;
+  items?: unknown[];
+} {
   const cleaned = text.trim();
   try {
     return JSON.parse(cleaned);
@@ -112,7 +140,8 @@ function normalizeItems(rawItems: unknown[]): RecognizedFoodItem[] {
 
 async function recognizeWithGemini(
   image: CompressedImage,
-  settings: AISettings
+  settings: AISettings,
+  ctx?: DiningContext
 ): Promise<RecognitionResult> {
   const model = settings.model.trim() || PROVIDER_PRESETS.gemini.defaultModel;
   const baseUrl = (settings.baseUrl.trim() || PROVIDER_PRESETS.gemini.defaultBaseUrl).replace(
@@ -128,7 +157,7 @@ async function recognizeWithGemini(
       contents: [
         {
           parts: [
-            { text: SYSTEM_PROMPT },
+            { text: buildSystemPrompt(ctx) },
             {
               inline_data: {
                 mime_type: image.mimeType,
@@ -164,6 +193,8 @@ async function recognizeWithGemini(
   return {
     items: normalizeItems(parsed.items || []),
     summary: String(parsed.summary || '已完成 AI 食物热量估算，你可以按实际份量微调后再记录。'),
+    diningAdvice: parsed.diningAdvice ? String(parsed.diningAdvice) : undefined,
+    isSharedTable: Boolean(parsed.isSharedTable),
     isDemo: false,
     providerLabel: `Gemini (${model})`,
   };
@@ -171,7 +202,8 @@ async function recognizeWithGemini(
 
 async function recognizeWithOpenAICompatible(
   image: CompressedImage,
-  settings: AISettings
+  settings: AISettings,
+  ctx?: DiningContext
 ): Promise<RecognitionResult> {
   const preset = PROVIDER_PRESETS[settings.provider];
   const model = settings.model.trim() || preset.defaultModel;
@@ -191,7 +223,7 @@ async function recognizeWithOpenAICompatible(
         {
           role: 'user',
           content: [
-            { type: 'text', text: SYSTEM_PROMPT },
+            { type: 'text', text: buildSystemPrompt(ctx) },
             {
               type: 'image_url',
               image_url: {
@@ -233,6 +265,8 @@ async function recognizeWithOpenAICompatible(
   return {
     items: normalizeItems(parsed.items || []),
     summary: String(parsed.summary || '已完成 AI 食物热量估算，你可以按实际份量微调后再记录。'),
+    diningAdvice: parsed.diningAdvice ? String(parsed.diningAdvice) : undefined,
+    isSharedTable: Boolean(parsed.isSharedTable),
     isDemo: false,
     providerLabel: `${preset.label} (${model})`,
   };
@@ -243,26 +277,48 @@ async function recognizeWithOpenAICompatible(
  */
 export async function estimateFoodFromText(
   description: string,
-  settings: AISettings
+  settings: AISettings,
+  ctx?: DiningContext
 ): Promise<RecognitionResult> {
   const trimmed = description.trim();
   if (!trimmed) {
     throw new Error('请先输入你吃了什么，例如“一碗牛肉面加一个卤蛋”');
   }
 
+  const diners = Math.max(1, ctx?.dinersCount || 1);
+  const remKcal = Math.max(0, Math.round(ctx?.remainingCalories ?? 600));
+
   if (!settings.apiKey.trim()) {
     await new Promise((r) => setTimeout(r, 700));
+    const factor = 1 / diners;
+    const baseItems: RecognizedFoodItem[] =
+      diners > 1
+        ? [
+            { name: '白灼虾（人均份）', estimatedGrams: Math.round(360 * factor), calories: Math.round(335 * factor), protein: Math.round(74 * factor * 10) / 10, carbs: Math.round(3 * factor * 10) / 10, fat: Math.round(3 * factor * 10) / 10, confidence: 'medium' },
+            { name: '红烧肉（人均份）', estimatedGrams: Math.round(300 * factor), calories: Math.round(1080 * factor), protein: Math.round(36 * factor * 10) / 10, carbs: Math.round(25 * factor * 10) / 10, fat: Math.round(93 * factor * 10) / 10, confidence: 'medium' },
+            { name: '清炒西兰花（人均份）', estimatedGrams: Math.round(320 * factor), calories: Math.round(115 * factor), protein: Math.round(9.6 * factor * 10) / 10, carbs: Math.round(16.6 * factor * 10) / 10, fat: Math.round(1.9 * factor * 10) / 10, confidence: 'medium' },
+            { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
+          ]
+        : [
+            { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
+            { name: '卤牛肉', estimatedGrams: 100, calories: 145, protein: 26.0, carbs: 1.0, fat: 4.0, confidence: 'medium' },
+            { name: '水煮鸡蛋', estimatedGrams: 55, calories: 79, protein: 7.3, carbs: 0.6, fat: 5.2, confidence: 'medium' },
+          ];
+
     return {
       isDemo: true,
+      isSharedTable: diners > 1,
       providerLabel: '演示模式（填入 DeepSeek Key 即可开启真实估算）',
-      summary: `当前为演示拆分结果。在「设置」填入你的 DeepSeek API Key 后，输入任意自然语言菜品（如“${trimmed.slice(0, 16)}”）都能精准估算热量与蛋白！`,
-      items: [
-        { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
-        { name: '卤牛肉', estimatedGrams: 100, calories: 145, protein: 26.0, carbs: 1.0, fat: 4.0, confidence: 'medium' },
-        { name: '水煮鸡蛋', estimatedGrams: 55, calories: 79, protein: 7.3, carbs: 0.6, fat: 5.2, confidence: 'medium' },
-      ],
+      summary: `当前为演示拆分结果。在「设置」填入 DeepSeek API Key 后，即可精准识别整桌菜品与个人份额。`,
+      diningAdvice:
+        diners > 1
+          ? `已按 ${diners} 人聚餐自动分摊人均份量。你今日还剩 ${remKcal} kcal：建议多吃白灼虾和西兰花，红烧肉浅尝 1-2 块（可点下方 0.25x 或直接点「按剩余预算自动推荐」）。`
+          : `你今日还剩 ${remKcal} kcal，这顿搭配蛋白充足，可直接记录或微调每道菜份量。`,
+      items: baseItems,
     };
   }
+
+  const prompt = buildSystemPrompt(ctx);
 
   if (settings.provider === 'gemini') {
     const model = settings.model.trim() || PROVIDER_PRESETS.gemini.defaultModel;
@@ -278,7 +334,7 @@ export async function estimateFoodFromText(
       body: JSON.stringify({
         contents: [
           {
-            parts: [{ text: `${SYSTEM_PROMPT}\n\n用户饮食描述：${trimmed}` }],
+            parts: [{ text: `${prompt}\n\n用户饮食描述：${trimmed}` }],
           },
         ],
         generationConfig: {
@@ -300,12 +356,13 @@ export async function estimateFoodFromText(
     return {
       items: normalizeItems(parsed.items || []),
       summary: String(parsed.summary || '已完成 AI 文字热量估算。'),
+      diningAdvice: parsed.diningAdvice ? String(parsed.diningAdvice) : undefined,
+      isSharedTable: Boolean(parsed.isSharedTable),
       isDemo: false,
       providerLabel: `Gemini (${model})`,
     };
   }
 
-  // DeepSeek / Zhipu / Qwen / OpenAI-compatible text completion
   const preset = PROVIDER_PRESETS[settings.provider];
   const model = settings.model.trim() || preset.defaultModel;
   const baseUrl = (settings.baseUrl.trim() || preset.defaultBaseUrl).replace(/\/+$/, '');
@@ -322,8 +379,8 @@ export async function estimateFoodFromText(
       temperature: 0.2,
       response_format: settings.provider === 'deepseek' ? { type: 'json_object' } : undefined,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: `我这顿吃了：${trimmed}` },
+        { role: 'system', content: prompt },
+        { role: 'user', content: `我这顿吃了（${diners}人用餐）：${trimmed}` },
       ],
     }),
   });
@@ -345,21 +402,45 @@ export async function estimateFoodFromText(
   return {
     items: normalizeItems(parsed.items || []),
     summary: String(parsed.summary || '已完成 AI 热量与营养估算。'),
+    diningAdvice: parsed.diningAdvice ? String(parsed.diningAdvice) : undefined,
+    isSharedTable: Boolean(parsed.isSharedTable),
     isDemo: false,
     providerLabel: `${preset.label} (${model})`,
   };
 }
 
-async function recognizeInDemoMode(fileName: string): Promise<RecognitionResult> {
+async function recognizeInDemoMode(
+  fileName: string,
+  ctx?: DiningContext
+): Promise<RecognitionResult> {
   await new Promise((r) => setTimeout(r, 850));
-  const lower = fileName.toLowerCase();
+  const diners = Math.max(1, ctx?.dinersCount || 1);
+  const remKcal = Math.max(0, Math.round(ctx?.remainingCalories ?? 600));
+  const factor = 1 / diners;
 
+  if (diners > 1) {
+    return {
+      isDemo: true,
+      isSharedTable: true,
+      providerLabel: '演示模式（未配置 API Key）',
+      summary: `当前为 ${diners} 人聚餐演示结果，已按人均 1/${diners} 折算每道菜热量。`,
+      diningAdvice: `你今日还剩 ${remKcal} kcal：聚餐建议优先多吃白灼虾和清炒西兰花，高油菜（红烧肉）浅尝 1-2 块；也可直接点击下方「按剩余预算推荐我能吃多少」一键分配！`,
+      items: [
+        { name: '白灼虾', estimatedGrams: Math.round(360 * factor), calories: Math.round(335 * factor), protein: Math.round(74 * factor * 10) / 10, carbs: Math.round(3 * factor * 10) / 10, fat: Math.round(3 * factor * 10) / 10, confidence: 'medium' },
+        { name: '红烧肉', estimatedGrams: Math.round(320 * factor), calories: Math.round(1152 * factor), protein: Math.round(38 * factor * 10) / 10, carbs: Math.round(27 * factor * 10) / 10, fat: Math.round(99 * factor * 10) / 10, confidence: 'medium' },
+        { name: '清炒西兰花', estimatedGrams: Math.round(300 * factor), calories: Math.round(108 * factor), protein: Math.round(9 * factor * 10) / 10, carbs: Math.round(15.6 * factor * 10) / 10, fat: Math.round(1.8 * factor * 10) / 10, confidence: 'medium' },
+        { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
+      ],
+    };
+  }
+
+  const lower = fileName.toLowerCase();
   if (lower.includes('salad') || lower.includes('沙拉')) {
     return {
       isDemo: true,
       providerLabel: '演示模式（未配置 API Key）',
-      summary:
-        '当前为演示识别结果（配置 AI API Key 后即可真实识别任意食物照片）。这顿搭配高蛋白低脂，很适合减脂期！',
+      summary: '当前为演示识别结果（配置 AI API Key 后即可真实识别任意食物照片）。这顿搭配高蛋白低脂，很适合减脂期！',
+      diningAdvice: `你今日还剩 ${remKcal} kcal，这碗沙拉完全在预算内，可放心吃完。`,
       items: [
         { name: '香煎鸡胸肉', estimatedGrams: 150, calories: 200, protein: 36.9, carbs: 0.8, fat: 4.5, confidence: 'medium' },
         { name: '轻食蔬菜沙拉', estimatedGrams: 200, calories: 68, protein: 3.2, carbs: 8.5, fat: 2.4, confidence: 'medium' },
@@ -372,7 +453,8 @@ async function recognizeInDemoMode(fileName: string): Promise<RecognitionResult>
     isDemo: true,
     providerLabel: '演示模式（未配置 API Key）',
     summary:
-      '当前为演示识别结果（前往「设置」填入 DeepSeek / Gemini / 智谱 / 通义千问 Key 即可开启真实 AI 估算）。你可以直接修改下方食物名称和克重后再记录！',
+      '当前为演示识别结果（前往「设置」填入 DeepSeek / Gemini / 智谱 / 通义千问 Key 即可开启真实 AI 估算）。',
+    diningAdvice: `你今日还剩 ${remKcal} kcal，如果这是多人聚餐整桌菜，点上方「用餐人数」即可一键按人均分摊！`,
     items: [
       { name: '白米饭', estimatedGrams: 150, calories: 174, protein: 3.9, carbs: 38.9, fat: 0.5, confidence: 'medium' },
       { name: '香煎鸡胸肉', estimatedGrams: 140, calories: 186, protein: 34.4, carbs: 0.7, fat: 4.2, confidence: 'medium' },
@@ -384,14 +466,15 @@ async function recognizeInDemoMode(fileName: string): Promise<RecognitionResult>
 export async function recognizeFoodFromImage(
   image: CompressedImage,
   settings: AISettings,
-  fileName = ''
+  fileName = '',
+  ctx?: DiningContext
 ): Promise<RecognitionResult> {
   if (!settings.apiKey.trim()) {
-    return recognizeInDemoMode(fileName);
+    return recognizeInDemoMode(fileName, ctx);
   }
 
   if (settings.provider === 'gemini') {
-    return recognizeWithGemini(image, settings);
+    return recognizeWithGemini(image, settings, ctx);
   }
-  return recognizeWithOpenAICompatible(image, settings);
+  return recognizeWithOpenAICompatible(image, settings, ctx);
 }

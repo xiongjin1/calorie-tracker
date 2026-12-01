@@ -7,11 +7,14 @@ import {
   MessageSquareText,
   Settings,
   Sparkles,
+  Target,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import type {
   AISettings,
+  DiningContext,
   FoodLogEntry,
   MealType,
   RecognitionResult,
@@ -31,6 +34,8 @@ interface PhotoAnalyzerModalProps {
   aiSettings: AISettings;
   todayCalories: number;
   targetCalories: number;
+  remainingProtein: number;
+  goalLabel: string;
   onClose: () => void;
   onAddEntries: (entries: FoodLogEntry[]) => void;
   onGoToSettings: () => void;
@@ -46,10 +51,11 @@ interface EditableItem extends RecognizedFoodItem {
   multiplier: number;
 }
 
-const MULTIPLIERS = [0.5, 0.75, 1, 1.5, 2];
+const MULTIPLIERS = [0.25, 0.5, 0.75, 1, 1.5, 2];
+const DINER_OPTIONS = [1, 2, 3, 4, 6, 8];
 const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const QUICK_EXAMPLES = [
-  '一碗白米饭 + 宫保鸡丁半盘 + 清炒西兰花',
+  '聚餐整桌：白灼虾、红烧肉、清炒西兰花、米饭',
   '两个水煮蛋 + 一杯250ml纯牛奶 + 两片全麦面包',
   '一碗兰州牛肉拉面加一个卤蛋',
 ];
@@ -60,6 +66,8 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
   aiSettings,
   todayCalories,
   targetCalories,
+  remainingProtein,
+  goalLabel,
   onClose,
   onAddEntries,
   onGoToSettings,
@@ -67,7 +75,6 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const albumInputRef = useRef<HTMLInputElement>(null);
 
-  // If user configured official deepseek-chat, default to text mode so it works seamlessly right away
   const isDeepSeekTextDefault =
     aiSettings.provider === 'deepseek' &&
     (aiSettings.model.includes('deepseek-chat') || aiSettings.model.includes('deepseek-reasoner'));
@@ -78,15 +85,29 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
   const [mealType, setMealType] = useState<MealType>(
     initialMealType || guessMealTypeByTime()
   );
+  const [dinersCount, setDinersCount] = useState<number>(1);
+  const [recognizedAtDiners, setRecognizedAtDiners] = useState<number>(1);
   const [textInput, setTextInput] = useState('');
   const [image, setImage] = useState<CompressedImage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecognitionResult | null>(null);
   const [items, setItems] = useState<EditableItem[]>([]);
+  const [autoScaledNotice, setAutoScaledNotice] = useState<string | null>(null);
 
-  const applyResult = (rec: RecognitionResult) => {
+  const remainingCalories = Math.max(0, targetCalories - todayCalories);
+
+  const buildDiningCtx = (diners: number): DiningContext => ({
+    dinersCount: diners,
+    remainingCalories,
+    remainingProtein,
+    goalLabel,
+  });
+
+  const applyResult = (rec: RecognitionResult, usedDiners: number) => {
     setResult(rec);
+    setRecognizedAtDiners(usedDiners);
+    setAutoScaledNotice(null);
     setItems(
       rec.items.map((item, idx) => ({
         ...item,
@@ -101,6 +122,107 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     );
   };
 
+  // If user changes dinersCount AFTER recognition, rescale all items cleanly!
+  const handleSelectDiners = (nextDiners: number) => {
+    setDinersCount(nextDiners);
+    if (result && items.length > 0) {
+      const ratio = recognizedAtDiners / nextDiners;
+      const roundedMult = Math.max(0.1, Math.round(ratio * 100) / 100);
+      setItems((prev) =>
+        prev.map((item) => ({
+          ...item,
+          multiplier: roundedMult,
+          estimatedGrams: Math.max(1, Math.round(item.baseGrams * roundedMult)),
+          calories: Math.round(item.baseCalories * roundedMult),
+          protein: Math.round(item.baseProtein * roundedMult * 10) / 10,
+          carbs: Math.round(item.baseCarbs * roundedMult * 10) / 10,
+          fat: Math.round(item.baseFat * roundedMult * 10) / 10,
+        }))
+      );
+      setAutoScaledNotice(
+        nextDiners > 1
+          ? `已按 ${nextDiners} 人聚餐人均（1/${nextDiners}）自动折算每道菜热量，你也可以单独微调某道菜`
+          : '已切换回 1 人整份热量'
+      );
+    }
+  };
+
+  /**
+   * Smart "这桌我能吃多少" portion allocator:
+   * Automatically trims high-calorie/low-protein dishes first while preserving high-protein dishes
+   * so the user's meal stays within their remaining calorie budget!
+   */
+  const handleAutoFitBudget = () => {
+    if (items.length === 0) return;
+    if (remainingCalories <= 50) {
+      setAutoScaledNotice('今日剩余热量已不足 50 kcal，建议本餐只少量吃蔬菜和瘦肉/虾仁！');
+      return;
+    }
+
+    const currentTotal = items.reduce((s, i) => s + i.calories, 0);
+    if (currentTotal <= remainingCalories) {
+      setAutoScaledNotice(
+        `当前总热量（${currentTotal} kcal）已经在剩余预算（${remainingCalories} kcal）内，可以放心按当前份量吃！`
+      );
+      return;
+    }
+
+    // Score each dish by protein density (g protein per 100 kcal); keep high-protein dishes fuller
+    const scored = items.map((it) => ({
+      id: it.id,
+      proteinDensity: it.baseCalories > 0 ? (it.baseProtein * 100) / it.baseCalories : 0,
+    }));
+    const sortedLowToHigh = [...scored].sort((a, b) => a.proteinDensity - b.proteinDensity);
+
+    // Start from current items and progressively reduce lower protein-density items first
+    let working = items.map((it) => ({ ...it }));
+    const stepMultipliers = [0.75, 0.5, 0.25];
+
+    for (const targetMult of stepMultipliers) {
+      for (const candidate of sortedLowToHigh) {
+        const sum = working.reduce((s, i) => s + i.calories, 0);
+        if (sum <= remainingCalories) break;
+        working = working.map((it) => {
+          if (it.id !== candidate.id || it.multiplier <= targetMult) return it;
+          return {
+            ...it,
+            multiplier: targetMult,
+            estimatedGrams: Math.max(1, Math.round(it.baseGrams * targetMult)),
+            calories: Math.round(it.baseCalories * targetMult),
+            protein: Math.round(it.baseProtein * targetMult * 10) / 10,
+            carbs: Math.round(it.baseCarbs * targetMult * 10) / 10,
+            fat: Math.round(it.baseFat * targetMult * 10) / 10,
+          };
+        });
+      }
+    }
+
+    // If still above remainingCalories, scale proportionally to fit
+    const afterTrim = working.reduce((s, i) => s + i.calories, 0);
+    if (afterTrim > remainingCalories && afterTrim > 0) {
+      const ratio = remainingCalories / afterTrim;
+      working = working.map((it) => {
+        const m = Math.max(0.1, Math.round(it.multiplier * ratio * 100) / 100);
+        return {
+          ...it,
+          multiplier: m,
+          estimatedGrams: Math.max(1, Math.round(it.baseGrams * m)),
+          calories: Math.round(it.baseCalories * m),
+          protein: Math.round(it.baseProtein * m * 10) / 10,
+          carbs: Math.round(it.baseCarbs * m * 10) / 10,
+          fat: Math.round(it.baseFat * m * 10) / 10,
+        };
+      });
+    }
+
+    setItems(working);
+    const finalKcal = working.reduce((s, i) => s + i.calories, 0);
+    const finalPro = Math.round(working.reduce((s, i) => s + i.protein, 0) * 10) / 10;
+    setAutoScaledNotice(
+      `已按剩余预算（${remainingCalories} kcal）智能分配：优先保留高蛋白菜品、减少高油高热量菜品，推荐本餐吃约 ${finalKcal} kcal（含蛋白 ${finalPro}g），刚好不超标！`
+    );
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -109,13 +231,19 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setError(null);
     setResult(null);
     setItems([]);
+    setAutoScaledNotice(null);
     setLoading(true);
 
     try {
       const compressed = await compressFoodImage(file);
       setImage(compressed);
-      const rec = await recognizeFoodFromImage(compressed, aiSettings, file.name);
-      applyResult(rec);
+      const rec = await recognizeFoodFromImage(
+        compressed,
+        aiSettings,
+        file.name,
+        buildDiningCtx(dinersCount)
+      );
+      applyResult(rec, dinersCount);
     } catch (err) {
       setError(err instanceof Error ? err.message : '识别失败，请稍后重试');
     } finally {
@@ -128,11 +256,16 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setError(null);
     setResult(null);
     setItems([]);
+    setAutoScaledNotice(null);
     setLoading(true);
 
     try {
-      const rec = await estimateFoodFromText(textInput, aiSettings);
-      applyResult(rec);
+      const rec = await estimateFoodFromText(
+        textInput,
+        aiSettings,
+        buildDiningCtx(dinersCount)
+      );
+      applyResult(rec, dinersCount);
     } catch (err) {
       setError(err instanceof Error ? err.message : '估算失败，请稍后重试');
     } finally {
@@ -148,7 +281,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
           : {
               ...item,
               multiplier: mult,
-              estimatedGrams: Math.round(item.baseGrams * mult),
+              estimatedGrams: Math.max(1, Math.round(item.baseGrams * mult)),
               calories: Math.round(item.baseCalories * mult),
               protein: Math.round(item.baseProtein * mult * 10) / 10,
               carbs: Math.round(item.baseCarbs * mult * 10) / 10,
@@ -221,7 +354,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             onChange={handleFileChange}
           />
 
-          {/* Mode switch: Photo vs Text (DeepSeek friendly!) */}
+          {/* Mode switch: Photo vs Text */}
           <div className="segment-group">
             <button
               className={`segment-btn ${mode === 'photo' ? 'active' : ''}`}
@@ -258,6 +391,50 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             ))}
           </div>
 
+          {/* Solo vs Multi-person Dining Selector (聚餐整桌分摊) */}
+          <div
+            style={{
+              background: 'var(--surface-soft)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 7,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--text)',
+              }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Users size={14} color="#059669" />
+                用餐人数（聚餐拍整桌必选）
+              </span>
+              <span style={{ fontSize: 11, color: 'var(--primary-dark)' }}>
+                {dinersCount === 1 ? '一人独享' : `${dinersCount}人聚餐 · 按 1/${dinersCount} 分摊`}
+              </span>
+            </div>
+            <div className="chip-row">
+              {DINER_OPTIONS.map((n) => (
+                <button
+                  key={n}
+                  className={`chip ${dinersCount === n ? 'active' : ''}`}
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => handleSelectDiners(n)}
+                >
+                  {n === 1 ? '一人食' : `${n}人聚餐`}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* API status hint */}
           {!aiSettings.apiKey.trim() ? (
             <div
@@ -288,12 +465,26 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
               </button>
             </div>
           ) : (
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
+            <div
+              style={{
+                fontSize: 12,
+                color: 'var(--text-secondary)',
+                display: 'flex',
+                justifyContent: 'space-between',
+              }}
+            >
               <span>
                 当前模型：<strong>{providerLabel}</strong> ({aiSettings.model})
               </span>
               <button
-                style={{ border: 'none', background: 'none', color: 'var(--primary-dark)', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  color: 'var(--primary-dark)',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontSize: 12,
+                }}
                 onClick={() => {
                   onClose();
                   onGoToSettings();
@@ -337,7 +528,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                   {loading && (
                     <div className="scanning-overlay">
                       <div className="spinner" />
-                      <span>AI 正在识别食物与估算热量...</span>
+                      <span>AI 正在识别食物并计算你的建议份量...</span>
                     </div>
                   )}
                 </div>
@@ -364,14 +555,14 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             </>
           )}
 
-          {/* TEXT MODE (DeepSeek native!) */}
+          {/* TEXT MODE */}
           {mode === 'text' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <textarea
                 className="input"
                 rows={3}
                 style={{ resize: 'none', lineHeight: 1.5 }}
-                placeholder="直接输入或语音输入你吃了什么，例如：中午吃了一碗米饭、半盘西红柿炒蛋、一杯无糖美式..."
+                placeholder="输入吃了什么，聚餐直接列整桌菜（如：4人聚餐，一盘白灼虾、一份红烧肉、清炒西兰花、一碗米饭）..."
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
               />
@@ -381,7 +572,10 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                     key={i}
                     className="chip"
                     style={{ fontSize: 11 }}
-                    onClick={() => setTextInput(ex)}
+                    onClick={() => {
+                      setTextInput(ex);
+                      if (ex.startsWith('聚餐')) setDinersCount(4);
+                    }}
                   >
                     例：{ex.slice(0, 12)}...
                   </button>
@@ -408,7 +602,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             </div>
           )}
 
-          {/* Result summary & editable items */}
+          {/* Result summary, dining advice, and editable items */}
           {result && !loading && (
             <>
               <div
@@ -419,7 +613,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                   padding: '10px 12px',
                   fontSize: 12,
                   color: '#5B21B6',
-                  lineHeight: 1.5,
+                  lineHeight: 1.55,
                 }}
               >
                 <div
@@ -434,13 +628,52 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                   <Sparkles size={14} />
                   <span>{result.providerLabel}</span>
                 </div>
-                {result.summary}
+                <div>{result.summary}</div>
+                {result.diningAdvice && (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      paddingTop: 6,
+                      borderTop: '1px dashed #C4B5FD',
+                      color: '#4C1D95',
+                      fontWeight: 600,
+                    }}
+                  >
+                    🎯 自己能吃多少建议：{result.diningAdvice}
+                  </div>
+                )}
               </div>
 
               {items.length === 0 ? (
                 <div className="empty-meal">未识别到食物条目，请重试或补充描述。</div>
               ) : (
                 <>
+                  {/* One-tap smart budget portion allocator */}
+                  <button
+                    className="btn btn-soft"
+                    style={{ width: '100%', padding: '10px 12px', fontSize: 13 }}
+                    onClick={handleAutoFitBudget}
+                  >
+                    <Target size={16} />
+                    按今日剩余预算（{remainingCalories} kcal）自动算我能吃多少
+                  </button>
+
+                  {autoScaledNotice && (
+                    <div
+                      style={{
+                        background: 'var(--blue-soft)',
+                        border: '1px solid #BFDBFE',
+                        color: '#1E40AF',
+                        borderRadius: 10,
+                        padding: '8px 11px',
+                        fontSize: 12,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {autoScaledNotice}
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {items.map((item) => (
                       <div key={item.id} className="recognized-item">
@@ -460,7 +693,8 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                           <button
                             className="delete-btn"
                             onClick={() => removeItem(item.id)}
-                            aria-label="移除该食物"
+                            aria-label="没吃这道菜，移除"
+                            title="没吃这道菜，移除"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -470,16 +704,16 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                           蛋白 <strong>{item.protein}g</strong> · 碳水 {item.carbs}g · 脂肪 {item.fat}g
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>份量微调:</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>我吃了:</span>
                           {MULTIPLIERS.map((m) => (
                             <button
                               key={m}
                               className={`chip ${item.multiplier === m ? 'active' : ''}`}
-                              style={{ padding: '3px 9px', fontSize: 11 }}
+                              style={{ padding: '3px 8px', fontSize: 11 }}
                               onClick={() => updateMultiplier(item.id, m)}
                             >
-                              {m}x
+                              {m === 0.25 ? '尝两口' : `${m}x`}
                             </button>
                           ))}
                         </div>
@@ -496,11 +730,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                     )}
                     <div>
                       <div className="status-banner-title">
-                        本餐合计 {totalKcal} kcal · 蛋白 {totalProtein}g
+                        我这顿合计 {totalKcal} kcal · 蛋白 {totalProtein}g
                       </div>
                       <div>
                         {projectedOver > 0
-                          ? `记录这餐后，今日总热量将达 ${projectedCalories} kcal，超出目标 ${projectedOver} kcal！`
+                          ? `记录这餐后，今日总热量将达 ${projectedCalories} kcal，超出目标 ${projectedOver} kcal！建议点上方「按剩余预算自动算」或删减高油菜品。`
                           : `记录后今日累计 ${projectedCalories} kcal，距离上限还剩 ${Math.abs(projectedOver)} kcal。`}
                       </div>
                     </div>

@@ -21,6 +21,7 @@ import {
   calculateNutritionTargets,
   getDateOffsetStr,
   getTodayDateStr,
+  GOAL_CONFIG,
 } from './utils/nutrition';
 import {
   loadAISettings,
@@ -93,6 +94,16 @@ export default function App() {
       logs
         .filter((l) => l.date === selectedDate)
         .reduce((sum, item) => sum + item.calories, 0),
+    [logs, selectedDate]
+  );
+
+  const selectedDayProtein = useMemo(
+    () =>
+      Math.round(
+        logs
+          .filter((l) => l.date === selectedDate)
+          .reduce((sum, item) => sum + item.protein, 0) * 10
+      ) / 10,
     [logs, selectedDate]
   );
 
@@ -425,6 +436,8 @@ export default function App() {
           aiSettings={aiSettings}
           todayCalories={selectedDayCalories}
           targetCalories={effectiveTargetCalories}
+          remainingProtein={Math.max(0, Math.round((targets.protein - selectedDayProtein) * 10) / 10)}
+          goalLabel={GOAL_CONFIG[profile.goal].label}
           onClose={() => setPhotoModalMeal(undefined)}
           onAddEntries={handleAddEntries}
           onGoToSettings={() => setActiveTab('profile')}
