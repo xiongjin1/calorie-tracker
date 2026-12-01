@@ -138,26 +138,38 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     );
   };
 
-  // If user changes dinersCount AFTER recognition, rescale all items cleanly!
+  // If user changes dinersCount AFTER recognition, rescale and re-baseline cleanly!
   const handleSelectDiners = (nextDiners: number) => {
     setDinersCount(nextDiners);
-    if (result && items.length > 0) {
+    if (result && items.length > 0 && nextDiners !== recognizedAtDiners) {
       const ratio = recognizedAtDiners / nextDiners;
-      const roundedMult = Math.max(0.1, Math.round(ratio * 100) / 100);
       setItems((prev) =>
-        prev.map((item) => ({
-          ...item,
-          multiplier: roundedMult,
-          estimatedGrams: Math.max(1, Math.round(item.baseGrams * roundedMult)),
-          calories: Math.round(item.baseCalories * roundedMult),
-          protein: Math.round(item.baseProtein * roundedMult * 10) / 10,
-          carbs: Math.round(item.baseCarbs * roundedMult * 10) / 10,
-          fat: Math.round(item.baseFat * roundedMult * 10) / 10,
-        }))
+        prev.map((item) => {
+          const nextBaseGrams = Math.max(1, Math.round(item.baseGrams * ratio));
+          const nextBaseCalories = Math.round(item.baseCalories * ratio);
+          const nextBaseProtein = Math.round(item.baseProtein * ratio * 10) / 10;
+          const nextBaseCarbs = Math.round(item.baseCarbs * ratio * 10) / 10;
+          const nextBaseFat = Math.round(item.baseFat * ratio * 10) / 10;
+          return {
+            ...item,
+            baseGrams: nextBaseGrams,
+            baseCalories: nextBaseCalories,
+            baseProtein: nextBaseProtein,
+            baseCarbs: nextBaseCarbs,
+            baseFat: nextBaseFat,
+            multiplier: 1,
+            estimatedGrams: nextBaseGrams,
+            calories: nextBaseCalories,
+            protein: nextBaseProtein,
+            carbs: nextBaseCarbs,
+            fat: nextBaseFat,
+          };
+        })
       );
+      setRecognizedAtDiners(nextDiners);
       setAutoScaledNotice(
         nextDiners > 1
-          ? `已按 ${nextDiners} 人聚餐人均（1/${nextDiners}）自动折算每道菜热量，你也可以单独微调某道菜`
+          ? `已按 ${nextDiners} 人聚餐人均（1/${nextDiners}）自动折算每道菜，现在下方「正常夹」即为你的单人份`
           : '已切换回 1 人整份热量'
       );
     }

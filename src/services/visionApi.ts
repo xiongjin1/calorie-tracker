@@ -67,34 +67,35 @@ function buildSystemPrompt(ctx?: DiningContext): string {
       ? `用户当前是【${diners}人聚餐/拼桌】，照片或描述可能是整桌共享菜品。请先估算每一道菜的【整盘/整份】重量与热量，然后 items 中直接返回【单人平均份量（即整份 ÷ ${diners}）】的克重和热量！同时必须在 diningAdvice 中结合用户剩余预算（还可摄入 ${remKcal} kcal、还差 ${remProtein}g 蛋白、目标「${goalLabel}」），具体告诉用户：这桌菜里哪几道可以多吃（高蛋白/低卡）、哪几道最多夹几口、主食吃多少刚好不超标。`
       : `用户当前是【一人食】。但如果照片明显是一大桌多人聚餐菜品，请将 isSharedTable 设为 true 并在 diningAdvice 里提醒用户点击「聚餐人数」分摊；同时结合用户剩余预算（还可摄入 ${remKcal} kcal、还差 ${remProtein}g 蛋白、目标「${goalLabel}」），给出“这顿自己建议吃多少”的具体建议。`;
 
-  return `你是一位专业的中国注册营养师与食物热量估算专家。请根据用户提供的食物照片或文字描述，识别/拆分所有食物、菜品与饮品，并估算重量（克）、热量（千卡 kcal）和三大营养素（蛋白质、碳水化合物、脂肪，单位克）。
+  return `你是一位严谨的中国注册营养师与食物热量估算专家。请严格只根据用户当前提供的食物照片或文字描述，逐一识别/拆分真实出现的食物、菜品与饮品，并结合《中国食物成分表》估算重量（克）、热量（千卡 kcal）和三大营养素（蛋白质、碳水化合物、脂肪，单位克）。
 
 【当前用餐场景与预算】
 ${diningRule}
 
-请严格只返回一个 JSON 对象，不要包含任何额外的 Markdown 说明文字，格式如下：
+请严格只返回一个纯 JSON 对象（不要输出任何 Markdown 标记或额外解释），字段结构如下：
 {
   "isSharedTable": ${diners > 1 ? 'true' : 'false'},
   "summary": "一句话简短营养点评",
-  "diningAdvice": "结合用户今日剩余 ${remKcal} kcal 与 ${remProtein}g 蛋白的具体进食分配建议（例如：优先吃清蒸鱼和西兰花，红烧肉最多2块，米饭半碗刚好不超标）",
+  "diningAdvice": "结合用户今日剩余 ${remKcal} kcal 与 ${remProtein}g 蛋白的具体进食分配建议",
   "items": [
     {
-      "name": "食物中文名称（如：白米饭、香煎鸡胸肉、清炒西兰花）",
-      "estimatedGrams": 150,
-      "calories": 174,
-      "protein": 3.9,
-      "carbs": 38.8,
-      "fat": 0.5,
+      "name": "<实际食物中文名称>",
+      "estimatedGrams": 0,
+      "calories": 0,
+      "protein": 0,
+      "carbs": 0,
+      "fat": 0,
       "confidence": "high"
     }
   ]
 }
 
-要求：
-1. 尽量把主食、肉类、蔬菜、饮品拆分成独立条目，方便用户单独微调自己吃了多少。
-2. estimatedGrams、calories、protein、carbs、fat 必须是合法的数字（非字符串）。
-3. 参考《中国食物成分表》标准估算中餐常见油盐热量。
-4. 如果内容与食物无关，items 返回空数组，并在 summary 中温和提示。`;
+【严格准确性要求】
+1. 严禁臆造或编造图片/文字中未出现的食物；只列出实际看到或用户提到的食物。
+2. calories、protein、carbs、fat 必须是按 estimatedGrams 实际克重换算后的总数值（绝对不要直接填每 100g 的数值！）。
+3. 能量必须与三大营养素自洽：calories 应约等于 protein×4 + carbs×4 + fat×9（误差不超过 15%）。
+4. estimatedGrams、calories、protein、carbs、fat 必须是纯数字，不要带 "g"、"kcal" 等单位。
+5. 如果内容与食物无关，items 返回空数组，并在 summary 中温和提示。`;
 }
 
 function extractJsonObject(text: string): {
@@ -120,22 +121,48 @@ function extractJsonObject(text: string): {
   }
 }
 
+function parseSafeNumber(val: unknown, fallback = 0): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const match = val.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+    if (match) {
+      const parsed = Number(match[0]);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return fallback;
+}
+
 function normalizeItems(rawItems: unknown[]): RecognizedFoodItem[] {
   if (!Array.isArray(rawItems)) return [];
   return rawItems
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .map((item) => ({
-      name: String(item.name || '未命名食物').trim(),
-      estimatedGrams: Math.max(1, Math.round(Number(item.estimatedGrams) || 100)),
-      calories: Math.max(0, Math.round(Number(item.calories) || 0)),
-      protein: Math.max(0, Math.round((Number(item.protein) || 0) * 10) / 10),
-      carbs: Math.max(0, Math.round((Number(item.carbs) || 0) * 10) / 10),
-      fat: Math.max(0, Math.round((Number(item.fat) || 0) * 10) / 10),
-      confidence:
-        item.confidence === 'high' || item.confidence === 'medium' || item.confidence === 'low'
-          ? item.confidence
-          : 'medium',
-    }));
+    .map((item) => {
+      const estimatedGrams = Math.max(1, Math.round(parseSafeNumber(item.estimatedGrams, 100)));
+      const protein = Math.max(0, Math.round(parseSafeNumber(item.protein, 0) * 10) / 10);
+      const carbs = Math.max(0, Math.round(parseSafeNumber(item.carbs, 0) * 10) / 10);
+      const fat = Math.max(0, Math.round(parseSafeNumber(item.fat, 0) * 10) / 10);
+      let calories = Math.max(0, Math.round(parseSafeNumber(item.calories, 0)));
+
+      // Atwater fallback: if model returned 0 calories but non-zero macros, compute from macros
+      const macroKcal = Math.round(protein * 4 + carbs * 4 + fat * 9);
+      if (calories === 0 && macroKcal > 0) {
+        calories = macroKcal;
+      }
+
+      return {
+        name: String(item.name || '未命名食物').trim(),
+        estimatedGrams,
+        calories,
+        protein,
+        carbs,
+        fat,
+        confidence:
+          item.confidence === 'high' || item.confidence === 'medium' || item.confidence === 'low'
+            ? item.confidence
+            : 'medium',
+      };
+    });
 }
 
 async function recognizeWithGemini(
@@ -212,13 +239,14 @@ async function recognizeWithOpenAICompatible(
 
   const res = await fetch(url, {
     method: 'POST',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.apiKey.trim()}`,
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
+      temperature: 0,
       messages: [
         {
           role: 'user',
@@ -370,13 +398,14 @@ export async function estimateFoodFromText(
 
   const res = await fetch(url, {
     method: 'POST',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.apiKey.trim()}`,
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
+      temperature: 0,
       response_format: settings.provider === 'deepseek' ? { type: 'json_object' } : undefined,
       messages: [
         { role: 'system', content: prompt },
