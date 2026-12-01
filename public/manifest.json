@@ -1,0 +1,18 @@
+{
+  "name": "轻卡记 - 每日热量与蛋白管家",
+  "short_name": "轻卡记",
+  "description": "手机端热量与蛋白质计算器，支持减脂/维持/增肌公式、拍照 AI 识别食物热量及超标提醒",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F5F7F6",
+  "theme_color": "#10B981",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
