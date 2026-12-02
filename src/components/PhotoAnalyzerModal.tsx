@@ -5,6 +5,7 @@ import {
   Check,
   ImagePlus,
   MessageSquareText,
+  Plus,
   Settings,
   Sparkles,
   Target,
@@ -111,6 +112,9 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
   const [result, setResult] = useState<RecognitionResult | null>(null);
   const [items, setItems] = useState<EditableItem[]>([]);
   const [autoScaledNotice, setAutoScaledNotice] = useState<string | null>(null);
+  const [supplementInput, setSupplementInput] = useState('');
+  const [supplementLoading, setSupplementLoading] = useState(false);
+  const [supplementError, setSupplementError] = useState<string | null>(null);
 
   const remainingCalories = Math.max(0, targetCalories - todayCalories);
 
@@ -292,6 +296,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setResult(null);
     setItems([]);
     setAutoScaledNotice(null);
+    setSupplementError(null);
     setLoading(true);
 
     try {
@@ -305,6 +310,49 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
       setError(err instanceof Error ? err.message : '估算失败，请稍后重试');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSupplementAdd = async () => {
+    const desc = supplementInput.trim();
+    if (!desc || supplementLoading) return;
+    setSupplementError(null);
+    setSupplementLoading(true);
+
+    try {
+      const rec = await estimateFoodFromText(desc, aiSettings, {
+        dinersCount,
+        remainingCalories: Math.max(0, remainingCalories - totalKcal),
+        remainingProtein: Math.max(0, Math.round((remainingProtein - totalProtein) * 10) / 10),
+        goalLabel,
+      });
+
+      if (rec.items.length === 0) {
+        setSupplementError(rec.summary || '未从补充描述中识别到食物，请换一种说法重试');
+        return;
+      }
+
+      const appended: EditableItem[] = rec.items.map((item, idx) => ({
+        ...item,
+        id: `sup-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        baseGrams: item.estimatedGrams,
+        baseCalories: item.calories,
+        baseProtein: item.protein,
+        baseCarbs: item.carbs,
+        baseFat: item.fat,
+        multiplier: 1,
+        gramsInput: String(item.estimatedGrams),
+      }));
+
+      setItems((prev) => [...prev, ...appended]);
+      setSupplementInput('');
+      setAutoScaledNotice(
+        `已根据补充描述追加 ${appended.length} 项食物（+${appended.reduce((s, i) => s + i.calories, 0)} kcal），可继续补充或调整份量`
+      );
+    } catch (err) {
+      setSupplementError(err instanceof Error ? err.message : '补充识别失败，请稍后重试');
+    } finally {
+      setSupplementLoading(false);
     }
   };
 
@@ -773,9 +821,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 )}
               </div>
 
-              {items.length === 0 ? (
-                <div className="empty-meal">未识别到食物条目，请重试或补充描述。</div>
-              ) : (
+              {items.length === 0 && (
+                <div className="empty-meal">未识别到食物条目，你可以直接在下方输入描述补充。</div>
+              )}
+
+              {items.length > 0 && (
                 <>
                   {/* One-tap smart budget portion allocator */}
                   <button
@@ -870,7 +920,57 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                       </div>
                     ))}
                   </div>
+                </>
+              )}
 
+              {/* Post-recognition supplement box: type missing foods and append directly */}
+              <div
+                style={{
+                  background: 'var(--surface-soft)',
+                  border: '1px dashed #9FD8C2',
+                  borderRadius: 14,
+                  padding: '11px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#065F46' }}>
+                  ➕ 识图漏了菜或饮品？输入描述继续追加
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, background: '#fff', fontSize: 13, padding: '8px 10px' }}
+                    placeholder="如：还有一杯半糖拿铁、一碗紫菜蛋花汤..."
+                    value={supplementInput}
+                    onChange={(e) => setSupplementInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSupplementAdd();
+                      }
+                    }}
+                  />
+                  <button
+                    className="btn btn-primary"
+                    style={{ padding: '8px 12px', fontSize: 13, whiteSpace: 'nowrap' }}
+                    disabled={supplementLoading || !supplementInput.trim()}
+                    onClick={handleSupplementAdd}
+                  >
+                    <Plus size={15} />
+                    {supplementLoading ? '估算中...' : '追加'}
+                  </button>
+                </div>
+                {supplementError && (
+                  <div style={{ fontSize: 12, color: 'var(--danger-text)' }}>
+                    {supplementError}
+                  </div>
+                )}
+              </div>
+
+              {items.length > 0 && (
+                <>
                   {/* Over-limit preview before saving */}
                   <div className={`status-banner ${projectedOver > 0 ? 'danger' : 'good'}`}>
                     {projectedOver > 0 ? (
