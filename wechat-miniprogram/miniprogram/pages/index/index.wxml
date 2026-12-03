@@ -1,0 +1,49 @@
+<view class="screen" wx:if="{{day}}">
+  <block wx:if="{{tab === 'today'}}"><include src="./today.wxml"/></block>
+  <block wx:elif="{{tab === 'trends'}}"><include src="./trends.wxml"/></block>
+  <block wx:elif="{{tab === 'favorites'}}"><include src="./favorites.wxml"/></block>
+  <block wx:else><include src="./settings.wxml"/></block>
+</view>
+
+<view class="bottom">
+  <button wx:for="{{tabs}}" wx:key="key" class="nav {{tab === item.key ? 'current' : ''}} {{item.key === 'ai' ? 'nav-ai' : ''}}"
+    bindtap="toTab" data-key="{{item.key}}">
+    <view class="nav-icon icon-{{item.key}}" aria-hidden="true"><view class="icon-stroke"/></view>
+    <text>{{item.title}}</text>
+  </button>
+</view>
+
+<view class="overlay" wx:if="{{sheet}}" bindtap="closeSheet">
+  <view class="sheet" catchtap="stopTap">
+    <view class="row sheet-head">
+      <view class="sheet-title">
+        <text class="card-title">{{sheet === 'food' ? '记一餐' : sheet === 'workout' ? '记录运动' : 'AI 记餐'}}</text>
+        <text class="muted">{{day.dateLabel}} · {{day.friendly}}</text>
+      </view>
+      <button class="icon-button close-button" bindtap="closeSheet" aria-label="关闭">×</button>
+    </view>
+    <scroll-view scroll-y class="sheet-scroll">
+      <view class="sheet-content stack">
+        <view class="meal-selector" wx:if="{{sheet !== 'workout'}}">
+          <button wx:for="{{meals}}" wx:key="key" class="chip {{sheetMeal === item.key ? 'selected' : ''}}"
+            data-key="{{item.key}}" bindtap="pickMeal">{{item.label}}</button>
+        </view>
+        <block wx:if="{{sheet === 'food'}}"><include src="./food.wxml"/></block>
+        <block wx:elif="{{sheet === 'workout'}}"><include src="./workout.wxml"/></block>
+        <block wx:else><include src="./ai.wxml"/></block>
+      </view>
+    </scroll-view>
+  </view>
+</view>
+
+<view wx:if="{{privacyOpen}}" class="overlay privacy-overlay">
+  <view class="privacy card stack">
+    <text class="card-title">小程序隐私保护提示</text>
+    <text class="muted">相册、相机或聊天文件等功能需要先取得你的授权。请阅读小程序隐私保护指引。</text>
+    <button class="plain" bindtap="openPrivacyContract">查看小程序隐私保护指引</button>
+    <view class="pair">
+      <button class="secondary" bindtap="rejectPrivacy">暂不使用</button>
+      <button class="primary" id="privacy-agree" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="acceptPrivacy">同意并继续</button>
+    </view>
+  </view>
+</view>

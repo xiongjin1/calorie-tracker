@@ -1,0 +1,55 @@
+<view class="segmented">
+  <button class="{{foodMode === 'database' ? 'selected' : ''}}" data-mode="database" bindtap="changeFoodMode">食物库</button>
+  <button class="{{foodMode === 'custom' ? 'selected' : ''}}" data-mode="custom" bindtap="changeFoodMode">手动录入</button>
+</view>
+
+<block wx:if="{{foodMode === 'database'}}">
+  <block wx:if="{{!food}}">
+    <view class="search-field">
+      <view class="search-icon" aria-hidden="true"/>
+      <input class="input" confirm-type="search" placeholder="搜索食物" value="{{query}}" bindinput="foodQuery" aria-label="搜索食物"/>
+    </view>
+    <view class="chips category-chips">
+      <button wx:for="{{categories}}" wx:key="*this" class="chip {{category === item ? 'selected' : ''}}"
+        data-category="{{item}}" bindtap="foodCategory">{{item}}</button>
+    </view>
+    <text class="muted empty-message" wx:if="{{!foods.length}}">没有匹配的食物，可切换到手动录入</text>
+    <view class="food-list" wx:else>
+      <button wx:for="{{foods}}" wx:key="id" class="food-pick" data-id="{{item.id}}" bindtap="pickFood">
+        <view class="food-name"><text class="strong">{{item.name}}</text><text class="detail muted">{{item.portionLabel}}</text></view>
+        <view class="food-energy"><text class="strong">{{item.caloriesPer100g}} kcal</text><text class="detail muted">每 100 g</text></view>
+        <view class="chevron" aria-hidden="true"/>
+      </button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="row section-title"><text class="card-title">{{food.name}}</text><button class="quiet-link" bindtap="clearFood">换一种</button></view>
+    <label class="field">
+      <text>份量 g · 默认 {{food.portionLabel}}</text>
+      <input class="input" type="digit" value="{{grams}}" bindinput="foodGrams"/>
+    </label>
+    <view class="chips">
+      <button wx:for="{{portions}}" wx:key="*this" class="chip" data-grams="{{item}}" bindtap="foodPortion">{{item}} g</button>
+    </view>
+    <view class="notice {{day.calories + foodMacros.calories > day.calorieTarget ? 'danger' : ''}}">
+      <text class="strong">{{foodMacros.calories}} kcal</text>
+      <text class="notice-detail">蛋白 {{foodMacros.protein}} · 碳水 {{foodMacros.carbs}} · 脂肪 {{foodMacros.fat}} g</text>
+      <text class="notice-detail" wx:if="{{day.calories + foodMacros.calories > day.calorieTarget}}">记入后超出当日目标 {{day.calories + foodMacros.calories - day.calorieTarget}} kcal</text>
+    </view>
+    <button class="primary" bindtap="saveFood">记入本餐</button>
+  </block>
+</block>
+
+<block wx:else>
+  <label class="field">
+    <text>食物名称</text>
+    <input class="input" maxlength="80" data-key="name" value="{{custom.name}}" bindinput="customField"/>
+  </label>
+  <view class="form-grid">
+    <label class="field" wx:for="{{foodFields}}" wx:key="key">
+      <text>{{item.title}}{{item.required ? '（必填）' : ''}}</text>
+      <input class="input" type="digit" data-key="{{item.key}}" value="{{custom[item.key]}}" bindinput="customField"/>
+    </label>
+  </view>
+  <button class="primary" bindtap="saveCustom">记录自定义食物</button>
+</block>

@@ -1,0 +1,90 @@
+<view class="header"><text class="title">设置</text></view>
+<view class="card stack">
+  <view class="row"><text class="card-title">身体数据与目标</text><text class="muted">BMI {{targets.bmi}} · {{targets.bmiCategory}}</text></view>
+  <view class="pair">
+    <button class="secondary {{profile.gender === 'male' ? 'selected' : ''}}" data-key="gender" data-selected="male" bindtap="profileChoice">男</button>
+    <button class="secondary {{profile.gender === 'female' ? 'selected' : ''}}" data-key="gender" data-selected="female" bindtap="profileChoice">女</button>
+  </view>
+  <view class="pair">
+    <label class="field" wx:for="{{bodyFields}}" wx:key="key">
+      <text>{{item.title}}</text>
+      <input class="input" type="digit" value="{{profile[item.key]}}" data-key="{{item.key}}" bindblur="profileNumber"/>
+    </label>
+  </view>
+  <view class="field">
+    <text>日常活动量</text>
+    <picker range="{{activityLabels}}" bindchange="profileActivity" value="{{profile.activityLevel === 'sedentary' ? 0 : profile.activityLevel === 'light' ? 1 : profile.activityLevel === 'moderate' ? 2 : 3}}">
+      <view class="input picker-value">{{activityLabels[profile.activityLevel === 'sedentary' ? 0 : profile.activityLevel === 'light' ? 1 : profile.activityLevel === 'moderate' ? 2 : 3]}} ▾</view>
+    </picker>
+  </view>
+  <text class="strong">阶段目标</text>
+  <view class="pair">
+    <button wx:for="{{goals}}" wx:key="key" class="metric goal {{profile.goal === item.key ? 'selected' : ''}}"
+      data-key="goal" data-selected="{{item.key}}" bindtap="profileChoice">
+      <text class="strong">{{item.label}}</text>
+      <text class="muted">蛋白 {{item.proteinPerKg}} g/kg</text>
+    </button>
+  </view>
+  <view class="metrics nutrition-metrics">
+    <view class="metric"><text class="metric-value">{{targets.calories}}</text><text class="muted">热量 kcal</text></view>
+    <view class="metric"><text class="metric-value">{{targets.protein}}</text><text class="muted">蛋白 g</text></view>
+    <view class="metric"><text class="metric-value">{{targets.carbs}}</text><text class="muted">碳水 g</text></view>
+    <view class="metric"><text class="metric-value">{{targets.fat}}</text><text class="muted">脂肪 g</text></view>
+  </view>
+  <view class="notice stack">
+    <text class="strong">计算公式</text>
+    <text>{{targets.formulaSummary}}</text>
+    <text>{{profile.goal === 'cut' ? 'TDEE × 82%' : profile.goal === 'bulk' ? 'TDEE + 300 kcal' : 'TDEE × 100%'}} → {{targets.calories}} kcal{{targets.minSafeClamped ? '（已触发最低热量保护）' : ''}}</text>
+    <text>蛋白质按{{targets.usedAdjustedWeightForProtein ? '调整体重' : '体重'}} {{targets.proteinReferenceWeight}} kg × {{targets.proteinPerKg}} g/kg</text>
+    <text>脂肪按热量的 25% 和最低需求计算。剩余热量分给碳水，饮水基准 {{targets.waterMl}} mL。</text>
+  </view>
+</view>
+
+<view class="card stack">
+  <button class="row plain section-toggle" bindtap="toggleScience"><text class="card-title">营养与运动公式的依据</text><text>{{scienceOpen ? '收起' : '展开'}}</text></button>
+  <view class="stack muted" wx:if="{{scienceOpen}}">
+    <text>减脂期热量摄入减少。网页公式参考 ISSN 2017 与 Helms 等人的研究，为保留瘦体重设置较高的蛋白质目标。</text>
+    <text>增肌期蛋白质设为 1.8 g/kg，参考 Morton 等人 2018 年的荟萃分析。</text>
+    <text>基础代谢使用 Mifflin-St Jeor 公式。BMI 分类沿用 WS/T 428-2013，BMI ≥ 28 时用调整体重计算蛋白质。</text>
+    <text>运动热量按 MET × 体重 × 时长估算，MET 参考 Ainsworth 等人的《身体活动汇编》。</text>
+  </view>
+</view>
+
+<view class="card stack">
+  <view class="row"><text class="card-title">AI 模型配置</text><text class="muted">{{aiSettings.apiKey ? '已填写密钥' : '尚未配置密钥'}}</text></view>
+  <label class="field">
+    <text>服务商</text>
+    <picker range="{{providerLabels}}" bindchange="chooseProvider" value="{{aiSettings.provider === 'deepseek' ? 0 : aiSettings.provider === 'gemini' ? 1 : aiSettings.provider === 'zhipu' ? 2 : aiSettings.provider === 'qwen' ? 3 : 4}}">
+      <view class="input picker-value">{{providerMeta.label}} ▾</view>
+    </picker>
+  </label>
+  <text class="muted">{{providerMeta.helpText}}</text>
+  <label class="field">
+    <text>API Key</text>
+    <view class="pair">
+      <input class="input" password="{{!showKey}}" maxlength="-1" placeholder="{{providerMeta.keyPlaceholder}}"
+        value="{{aiSettings.apiKey}}" data-key="apiKey" bindinput="aiSettingInput"/>
+      <button class="secondary snug" bindtap="toggleKey">{{showKey ? '隐藏' : '显示'}}</button>
+    </view>
+  </label>
+  <label class="field">
+    <text>模型名称</text>
+    <input class="input" value="{{aiSettings.model}}" placeholder="{{providerMeta.defaultModel}}" data-key="model" bindinput="aiSettingInput"/>
+  </label>
+  <label class="field">
+    <text>API Base URL</text>
+    <input class="input" type="text" maxlength="300" value="{{aiSettings.baseUrl}}" placeholder="{{providerMeta.defaultBaseUrl}}" data-key="baseUrl" bindinput="aiSettingInput"/>
+  </label>
+  <text class="muted">密钥保存在本机，用于向这里配置的服务地址发起请求。使用 AI 时会向该服务发送你选中的照片或输入的文字，以及聚餐人数和剩余营养预算。</text>
+  <button class="primary" bindtap="saveAISettings">保存 AI 配置</button>
+</view>
+
+<view class="card stack">
+  <text class="card-title">数据备份与恢复</text>
+  <text class="muted">饮食、体重、运动、饮水和餐单记录保存在本机。可导入原网页导出的 JSON 文件。</text>
+  <view class="pair">
+    <button class="secondary" bindtap="exportBackup">导出备份</button>
+    <button class="secondary" bindtap="importBackup">导入恢复</button>
+  </view>
+  <button class="danger-button" bindtap="clearToday">清空今日饮食记录</button>
+</view>

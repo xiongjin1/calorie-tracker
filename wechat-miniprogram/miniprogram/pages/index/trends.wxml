@@ -1,0 +1,43 @@
+<view class="header"><text class="title">记录趋势</text></view>
+
+<view class="card stack">
+  <view class="row"><text class="card-title">体重</text><text class="muted">BMI {{targets.bmi}} · {{targets.bmiCategory}}</text></view>
+  <view class="metrics">
+    <view class="metric"><text class="metric-value">{{trends.currentWeight}} kg</text><text class="muted">当前体重</text></view>
+    <button class="metric" bindtap="toggleTarget"><text class="metric-value">{{trends.targetWeight}} kg</text><text class="muted">编辑目标</text></button>
+    <view class="metric"><text class="metric-value">{{trends.toGoal > 0 ? '+' : ''}}{{trends.toGoal}} kg</text><text class="muted">距离目标</text></view>
+  </view>
+  <view class="pair" wx:if="{{editingTarget}}">
+    <input class="input" type="digit" data-key="targetInput" value="{{targetInput}}" bindinput="weightField" placeholder="目标体重 kg"/>
+    <button class="primary snug" bindtap="saveTargetWeight">保存目标</button>
+  </view>
+  <view class="pair">
+    <input class="input" type="digit" data-key="weightInput" value="{{weightInput}}" bindinput="weightField" placeholder="今日体重 kg"/>
+    <button class="primary snug" bindtap="saveWeight">记录今日体重</button>
+  </view>
+  <block wx:if="{{trends.recentWeights.length > 1}}">
+    <view class="row"><text class="strong">近 {{trends.recentWeights.length}} 次体重</text><text class="muted">累计 {{trends.delta > 0 ? '+' : ''}}{{trends.delta}} kg</text></view>
+    <canvas class="weight-chart" canvas-id="weights" id="weight-chart"/>
+    <view class="row muted"><text>{{trends.recentWeights[0].date}}</text><text>{{trends.recentWeights[trends.recentWeights.length - 1].date}}</text></view>
+  </block>
+  <text class="muted" wx:else>记录至少两天的体重后，即可查看变化曲线。</text>
+</view>
+
+<view class="card stack">
+  <view class="row"><text class="card-title">近 7 天周报</text><text class="muted">记录 {{trends.recorded}} / 7 天</text></view>
+  <view class="pair">
+    <view class="metric"><text class="metric-value">{{trends.avgKcal}} kcal</text><text class="muted">日均热量 · 超标 {{trends.overDays}} 天</text></view>
+    <view class="metric"><text class="metric-value">{{trends.avgProtein}} g</text><text class="muted">日均蛋白 · 达标 {{trends.proteinHit}} 天</text></view>
+  </view>
+  <view class="notice"><text class="strong">运动 {{trends.workoutDays}} 天</text><text class="notice-detail">累计消耗 {{trends.totalBurned}} kcal</text></view>
+  <view class="row"><text class="strong">每日摄入</text><text class="muted">基准 {{targets.calories}} kcal</text></view>
+  <view class="bars">
+    <button wx:for="{{trends.days}}" wx:key="date" class="bar-col {{day.date === item.date ? 'chosen' : ''}}" data-date="{{item.date}}" bindtap="jumpDate"
+      aria-label="{{item.date}} 摄入 {{item.calories}} 千卡">
+      <text class="bar-value">{{item.calories || ''}}</text>
+      <view class="bar-track"><view class="bar-fill {{item.over ? 'bar-over' : ''}}" style="height: {{item.percent}}%"/></view>
+      <text class="bar-label">{{item.name}}</text>
+    </button>
+  </view>
+  <text class="muted">点按柱形查看当天的饮食、运动与饮水记录。</text>
+</view>

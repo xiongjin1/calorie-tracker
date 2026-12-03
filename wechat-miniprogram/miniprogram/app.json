@@ -1,0 +1,10 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "轻卡记",
+    "navigationBarBackgroundColor": "#f8f7f3",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f8f7f3"
+  },
+  "sitemapLocation": "sitemap.json"
+}

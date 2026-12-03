@@ -1,0 +1,111 @@
+<view class="header row">
+  <text class="title">饮食账本</text>
+  <button class="goal-link" bindtap="goSettings">{{goalLabel}} <text class="tiny-arrow">›</text></button>
+</view>
+
+<view class="date-nav">
+  <button class="icon-button" data-offset="-1" bindtap="moveDate" aria-label="前一天"><view class="chevron previous"/></button>
+  <picker mode="date" value="{{day.date}}" end="{{day.today}}" bindchange="pickDate" class="date-picker">
+    <view class="date-label">
+      <text>{{day.dateLabel}}</text>
+      <text class="date-relative" wx:if="{{day.friendly === '今天' || day.friendly === '昨天'}}">{{day.friendly}}</text>
+      <view class="chevron down"/>
+    </view>
+  </picker>
+  <button class="icon-button" data-offset="1" bindtap="moveDate" disabled="{{day.date === day.today}}" aria-label="后一天"><view class="chevron"/></button>
+</view>
+
+<view class="calorie-card {{0 > day.difference ? 'calorie-over' : ''}}">
+  <view class="row calorie-main">
+    <view class="calorie-balance">
+      <text class="balance-label">{{0 > day.difference ? '超出目标' : '剩余热量'}}</text>
+      <view class="balance-figure"><text class="number">{{day.calorieBalance}}</text><text class="balance-unit">kcal</text></view>
+    </view>
+    <view class="ring" style="--fill: {{day.ringProgress}}%" aria-hidden="true">
+      <view class="ring-center"><text class="ring-figure">{{day.ringProgress}}%</text><text class="ring-caption">已用预算</text></view>
+    </view>
+  </view>
+  <view class="calorie-totals">
+    <view><text class="calorie-label">已摄入</text><text class="calorie-value">{{day.calories}} kcal</text></view>
+    <view><text class="calorie-label">当日预算</text><text class="calorie-value">{{day.calorieTarget}} kcal</text></view>
+  </view>
+  <text wx:if="{{day.statusClass}}" class="calorie-tip">{{day.statusDetail}}</text>
+</view>
+
+<view class="macro-list">
+  <view class="macro" wx:for="{{day.macros}}" wx:key="key">
+    <text class="macro-label">{{item.name}}</text>
+    <view class="macro-value"><text class="strong">{{item.amount}}</text><text class="muted"> / {{item.target}} g</text></view>
+    <view class="macro-track"><view style="width: {{item.percent}}%"/></view>
+  </view>
+</view>
+
+<view class="meal-actions">
+  <button class="primary" bindtap="openFood"><text class="plus-mark" aria-hidden="true">+</text>记一餐</button>
+  <button class="secondary" bindtap="openAI">AI 记餐</button>
+</view>
+
+<view class="card stack">
+  <view class="row">
+    <text class="card-title">饮水</text>
+    <view class="water-value"><text class="strong">{{day.water}}</text><text class="muted"> / {{day.waterTarget}} mL</text></view>
+  </view>
+  <view class="water-track"><view style="width: {{day.waterPercent}}%"/></view>
+  <text class="muted" wx:if="{{day.workouts.length}}">运动日目标增加 500 mL</text>
+  <view class="pair water-actions">
+    <button class="secondary" data-delta="-250" bindtap="adjustWater" disabled="{{!day.water}}">−250 mL</button>
+    <button class="secondary" data-delta="250" bindtap="adjustWater">+250 mL</button>
+    <button class="secondary" data-delta="500" bindtap="adjustWater">+500 mL</button>
+  </view>
+</view>
+
+<view class="card stack">
+  <view class="row">
+    <view class="heading-with-caption">
+      <text class="card-title">运动</text><text class="muted">{{day.workouts.length ? '消耗 ' + day.burned + ' kcal' : '休息日'}}</text>
+    </view>
+    <button class="chip action-chip" bindtap="openWorkout">{{day.workouts.length ? '+ 再记一项' : '+ 记录运动'}}</button>
+  </view>
+  <block wx:if="{{day.workouts.length}}">
+    <view wx:for="{{day.workouts}}" wx:key="id" class="row item">
+      <view><text class="strong">{{item.name}}</text><text class="detail muted">{{item.minutes}} 分钟 · {{item.caloriesBurned}} kcal</text></view>
+      <button class="plain danger-text" data-id="{{item.id}}" bindtap="deleteWorkout">删除</button>
+    </view>
+    <view class="row">
+      <text class="muted">运动消耗计入热量预算</text>
+      <switch checked="{{profile.includeExerciseInBudget !== false}}" color="#3c654a" bindchange="toggleExercise"/>
+    </view>
+    <button class="quiet-link" bindtap="restDay">设为休息日</button>
+  </block>
+</view>
+
+<view class="section-title row">
+  <text class="card-title">饮食记录</text>
+  <button wx:if="{{day.canCopy}}" class="quiet-link" bindtap="copyYesterday">复制前一天</button>
+</view>
+<view class="card meal-ledger">
+  <view class="meal-group" wx:for="{{day.meals}}" wx:for-item="meal" wx:key="key">
+    <view class="row meal-heading">
+      <view class="meal-label">
+        <text class="strong">{{meal.label}}</text>
+        <text class="muted">{{meal.entries.length ? meal.calories + ' kcal' : meal.timeHint}}</text>
+      </view>
+      <view class="chips">
+        <button class="plain muted" data-meal="{{meal.key}}" bindtap="openAI">AI</button>
+        <button class="chip action-chip" data-meal="{{meal.key}}" bindtap="openFood" aria-label="记录{{meal.label}}">+ 记录</button>
+      </view>
+    </view>
+    <view wx:for="{{meal.entries}}" wx:for-item="entry" wx:key="id" class="food-entry">
+      <image wx:if="{{entry.imageThumb}}" class="thumbnail" src="{{entry.imageThumb}}" mode="aspectFill"/>
+      <view class="entry-detail">
+        <text class="strong">{{entry.name}}</text>
+        <text class="detail muted">{{entry.grams}} g · {{entry.calories}} kcal</text>
+        <text class="detail muted">蛋白 {{entry.protein}} · 碳水 {{entry.carbs}} · 脂肪 {{entry.fat}} g</text>
+      </view>
+      <view class="entry-actions">
+        <button class="plain" data-id="{{entry.id}}" bindtap="toggleFavorite">{{entry.saved ? '取消收藏' : '收藏'}}</button>
+        <button class="plain danger-text" data-id="{{entry.id}}" bindtap="deleteLog">删除</button>
+      </view>
+    </view>
+  </view>
+</view>

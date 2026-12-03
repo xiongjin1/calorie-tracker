@@ -1,0 +1,30 @@
+<view class="header"><text class="title">常用餐单</text><text class="muted date-line">记入 {{day.friendly}} · {{day.date}}</text></view>
+<view class="card stack">
+  <view class="row"><text class="card-title">记入哪一餐</text></view>
+  <view class="chips">
+    <button wx:for="{{meals}}" wx:key="key" class="chip {{favoriteMeal === item.key ? 'selected' : ''}}"
+      data-key="{{item.key}}" bindtap="pickMeal">{{item.label}}</button>
+  </view>
+  <button class="secondary" bindtap="copyYesterday" disabled="{{!day.canCopy}}">复制前一天饮食记录</button>
+</view>
+<view class="card stack">
+  <text class="card-title">已收藏的食物</text>
+  <text wx:if="{{!favorites.length}}" class="muted">在饮食账本里收藏食物，即可从这里再次记录。</text>
+  <view wx:for="{{favorites}}" wx:key="id" class="row item">
+    <view><text class="strong">{{item.name}}</text><text class="detail muted">{{item.grams}} g · {{item.calories}} kcal · 蛋白 {{item.protein}} g</text></view>
+    <view class="chips">
+      <button class="chip selected" data-id="{{item.id}}" bindtap="addFavorite">+ 记餐</button>
+      <button class="plain danger-text" data-id="{{item.id}}" bindtap="removeFavorite">移除</button>
+    </view>
+  </view>
+</view>
+<view class="card stack">
+  <text class="card-title">推荐搭配</text>
+  <view wx:for="{{combos}}" wx:key="title" class="item stack">
+    <view class="row">
+      <view><text class="strong">{{item.title}}</text><text class="detail muted">{{item.tag}}</text></view>
+      <button class="chip selected" data-index="{{index}}" bindtap="addCombo">记入整套</button>
+    </view>
+    <text wx:for="{{item.items}}" wx:for-item="foodItem" wx:key="name" class="muted">{{foodItem.name}} · {{foodItem.grams}} g</text>
+  </view>
+</view>

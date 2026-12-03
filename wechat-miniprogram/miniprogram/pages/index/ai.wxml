@@ -1,0 +1,75 @@
+<view class="segmented">
+  <button class="{{aiMode === 'photo' ? 'selected' : ''}}" data-mode="photo" bindtap="changeAIMode">拍照识图</button>
+  <button class="{{aiMode === 'text' ? 'selected' : ''}}" data-mode="text" bindtap="changeAIMode">文字估算</button>
+</view>
+<view class="field">
+  <text class="strong">用餐人数</text>
+  <view class="chips">
+    <button wx:for="{{dinerOptions}}" wx:key="*this" class="chip {{diners === item ? 'selected' : ''}}"
+      disabled="{{aiBusy}}" data-diners="{{item}}" bindtap="selectDiners">{{item === 1 ? '自己吃' : item + ' 人'}}</button>
+  </view>
+</view>
+<view class="row notice {{aiReady ? '' : 'warning'}}">
+  <text>{{aiReady ? aiLabel : '请先填写 AI 服务密钥'}}</text>
+  <button class="plain" bindtap="goSettings">{{aiReady ? '切换模型' : '去配置'}}</button>
+</view>
+
+<block wx:if="{{aiMode === 'photo'}}">
+  <view class="notice warning" wx:if="{{aiTextOnly}}">当前 DeepSeek 模型仅支持文字。拍照识图可在设置中选择支持图片输入的模型。</view>
+  <image wx:if="{{pickedImage}}" class="photo" src="{{pickedImage}}" mode="aspectFit"/>
+  <view class="pair">
+    <button class="primary" data-source="camera" disabled="{{!aiReady || aiTextOnly || !!aiBusy}}" bindtap="chooseAIPhoto">拍照</button>
+    <button class="secondary" data-source="album" disabled="{{!aiReady || aiTextOnly || !!aiBusy}}" bindtap="chooseAIPhoto">从相册选择</button>
+  </view>
+</block>
+<block wx:else>
+  <textarea class="input textarea" maxlength="1500" value="{{aiText}}" data-key="aiText" bindinput="aiInput" placeholder="输入食物名称、份量或包装上的营养数据"/>
+  <view class="chips">
+    <button wx:for="{{examples}}" wx:key="*this" class="chip example" data-index="{{index}}" bindtap="aiExample">{{item}}</button>
+  </view>
+  <button class="primary" disabled="{{!aiReady || !aiText || !!aiBusy}}" loading="{{aiBusy === 'text'}}" bindtap="estimateAIText">估算热量与营养</button>
+</block>
+
+<text class="muted" wx:if="{{aiBusy === 'photo'}}">正在处理照片或等待模型回复…</text>
+<view class="notice danger" wx:if="{{aiError}}">{{aiError}}</view>
+
+<block wx:if="{{aiResult}}">
+  <view class="notice stack">
+    <text>{{aiResult.summary}}</text>
+    <text wx:if="{{aiResult.diningAdvice}}">{{aiResult.diningAdvice}}</text>
+    <text wx:if="{{aiResult.isSharedTable && diners === 1}}">识别到可能是共享餐，可调整上方人数折算份量。</text>
+  </view>
+  <button class="secondary" wx:if="{{aiItems.length}}" bindtap="fitAI">按剩余 {{remainingCalories}} kcal 自动调整份量</button>
+  <view class="notice" wx:if="{{aiNotice}}">{{aiNotice}}</view>
+  <view class="item stack" wx:for="{{aiItems}}" wx:for-item="food" wx:for-index="foodIndex" wx:key="id">
+    <view class="pair">
+      <input class="input" maxlength="100" value="{{food.name}}" data-index="{{foodIndex}}" data-key="name" bindinput="editAIItem" aria-label="食物名称"/>
+      <button class="plain snug danger-text" data-index="{{foodIndex}}" bindtap="deleteAIItem">删除</button>
+    </view>
+    <view class="row">
+      <label class="row portion-field">
+        <input class="input" type="number" maxlength="4" value="{{food.gramsInput}}" data-index="{{foodIndex}}" data-key="grams" bindinput="editAIItem" bindblur="finishAIGrams" aria-label="食物份量 克"/>
+        <text>g</text>
+      </label>
+      <text class="strong">{{food.calories}} kcal</text>
+    </view>
+    <text class="muted">蛋白 {{food.protein}} · 碳水 {{food.carbs}} · 脂肪 {{food.fat}} g</text>
+    <view class="chips">
+      <button wx:for="{{scales}}" wx:for-item="scale" wx:key="factor"
+        class="chip {{food.multiplier === scale.factor ? 'selected' : ''}}" data-index="{{foodIndex}}" data-key="scale" data-factor="{{scale.factor}}" bindtap="editAIItem">{{diners === 1 ? scale.solo : scale.shared}}</button>
+    </view>
+  </view>
+  <view class="stack">
+    <text class="strong">补充未识别的食物</text>
+    <textarea class="input textarea short" maxlength="600" value="{{supplement}}" data-key="supplement" bindinput="aiInput" placeholder="例如：还有一杯无糖豆浆"/>
+    <text class="danger-text" wx:if="{{supplementError}}">{{supplementError}}</text>
+    <button class="secondary" loading="{{aiBusy === 'supplement'}}" disabled="{{!!aiBusy || !supplement}}" bindtap="supplementAI">追加估算</button>
+  </view>
+  <block wx:if="{{aiItems.length}}">
+    <view class="notice {{day.calories + aiKcal > day.calorieTarget ? 'danger' : ''}}">
+      <text class="strong">本餐 {{aiKcal}} kcal · 蛋白 {{aiProtein}} g</text>
+      <text class="notice-detail">记入后累计 {{day.calories + aiKcal}} kcal{{day.calories + aiKcal > day.calorieTarget ? '，超出当日目标 ' + (day.calories + aiKcal - day.calorieTarget) + ' kcal' : ''}}。</text>
+    </view>
+    <button class="primary" disabled="{{!!aiBusy}}" bindtap="saveAIItems">确认记餐</button>
+  </block>
+</block>

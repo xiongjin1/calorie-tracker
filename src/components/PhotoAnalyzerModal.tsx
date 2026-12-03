@@ -44,13 +44,56 @@ interface PhotoAnalyzerModalProps {
 
 interface EditableItem extends RecognizedFoodItem {
   id: string;
+  // Original AI nutrition reference (used to preserve exact per-gram density without rounding drift)
+  origGrams: number;
+  origCalories: number;
+  origProtein: number;
+  origCarbs: number;
+  origFat: number;
+  // Independent controls:
+  // 1) baseGrams: full portion weight (user can correct AI's gram estimate without changing eaten ratio)
+  // 2) multiplier: actual eaten ratio (尝几口 / 吃一半 / 全吃完, independent from baseGrams)
   baseGrams: number;
-  baseCalories: number;
-  baseProtein: number;
-  baseCarbs: number;
-  baseFat: number;
   multiplier: number;
   gramsInput: string;
+}
+
+function recomputeEditableItem(
+  item: EditableItem,
+  nextBaseGrams: number,
+  nextMultiplier: number,
+  nextGramsInput?: string
+): EditableItem {
+  const safeBase = Math.max(1, nextBaseGrams);
+  const actualGrams = Math.max(1, Math.round(safeBase * nextMultiplier));
+  const scale = actualGrams / Math.max(1, item.origGrams);
+  return {
+    ...item,
+    baseGrams: safeBase,
+    multiplier: nextMultiplier,
+    gramsInput: nextGramsInput !== undefined ? nextGramsInput : item.gramsInput,
+    estimatedGrams: actualGrams,
+    calories: Math.round(item.origCalories * scale),
+    protein: Math.round(item.origProtein * scale * 10) / 10,
+    carbs: Math.round(item.origCarbs * scale * 10) / 10,
+    fat: Math.round(item.origFat * scale * 10) / 10,
+  };
+}
+
+function toEditableItem(item: RecognizedFoodItem, id: string): EditableItem {
+  const g = Math.max(1, item.estimatedGrams);
+  return {
+    ...item,
+    id,
+    origGrams: g,
+    origCalories: item.calories,
+    origProtein: item.protein,
+    origCarbs: item.carbs,
+    origFat: item.fat,
+    baseGrams: g,
+    multiplier: 1,
+    gramsInput: String(g),
+  };
 }
 
 const SOLO_PORTIONS: Array<{ label: string; mult: number }> = [
@@ -129,48 +172,18 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setResult(rec);
     setRecognizedAtDiners(usedDiners);
     setAutoScaledNotice(null);
-    setItems(
-      rec.items.map((item, idx) => ({
-        ...item,
-        id: `${Date.now()}-${idx}`,
-        baseGrams: item.estimatedGrams,
-        baseCalories: item.calories,
-        baseProtein: item.protein,
-        baseCarbs: item.carbs,
-        baseFat: item.fat,
-        multiplier: 1,
-        gramsInput: String(item.estimatedGrams),
-      }))
-    );
+    setItems(rec.items.map((item, idx) => toEditableItem(item, `${Date.now()}-${idx}`)));
   };
 
-  // If user changes dinersCount AFTER recognition, rescale and re-baseline cleanly!
+  // If user changes dinersCount AFTER recognition, rescale baseGrams while keeping multiplier independent!
   const handleSelectDiners = (nextDiners: number) => {
     setDinersCount(nextDiners);
     if (result && items.length > 0 && nextDiners !== recognizedAtDiners) {
       const ratio = recognizedAtDiners / nextDiners;
       setItems((prev) =>
         prev.map((item) => {
-          const nextBaseGrams = Math.max(1, Math.round(item.baseGrams * ratio));
-          const nextBaseCalories = Math.round(item.baseCalories * ratio);
-          const nextBaseProtein = Math.round(item.baseProtein * ratio * 10) / 10;
-          const nextBaseCarbs = Math.round(item.baseCarbs * ratio * 10) / 10;
-          const nextBaseFat = Math.round(item.baseFat * ratio * 10) / 10;
-          return {
-            ...item,
-            baseGrams: nextBaseGrams,
-            baseCalories: nextBaseCalories,
-            baseProtein: nextBaseProtein,
-            baseCarbs: nextBaseCarbs,
-            baseFat: nextBaseFat,
-            multiplier: 1,
-            estimatedGrams: nextBaseGrams,
-            gramsInput: String(nextBaseGrams),
-            calories: nextBaseCalories,
-            protein: nextBaseProtein,
-            carbs: nextBaseCarbs,
-            fat: nextBaseFat,
-          };
+          const nextBase = Math.max(1, Math.round(item.baseGrams * ratio));
+          return recomputeEditableItem(item, nextBase, 1, String(nextBase));
         })
       );
       setRecognizedAtDiners(nextDiners);
@@ -184,8 +197,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
 
   /**
    * Smart "这桌我能吃多少" portion allocator:
-   * Automatically trims high-calorie/low-protein dishes first while preserving high-protein dishes
-   * so the user's meal stays within their remaining calorie budget!
+   * Adjusts multiplier only (leaving baseGrams intact) so user sees how much of each dish to eat.
    */
   const handleAutoFitBudget = () => {
     if (items.length === 0) return;
@@ -202,14 +214,12 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
       return;
     }
 
-    // Score each dish by protein density (g protein per 100 kcal); keep high-protein dishes fuller
     const scored = items.map((it) => ({
       id: it.id,
-      proteinDensity: it.baseCalories > 0 ? (it.baseProtein * 100) / it.baseCalories : 0,
+      proteinDensity: it.origCalories > 0 ? (it.origProtein * 100) / it.origCalories : 0,
     }));
     const sortedLowToHigh = [...scored].sort((a, b) => a.proteinDensity - b.proteinDensity);
 
-    // Start from current items and progressively reduce lower protein-density items first
     let working = items.map((it) => ({ ...it }));
     const stepMultipliers = [0.75, 0.5, 0.25];
 
@@ -219,38 +229,17 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
         if (sum <= remainingCalories) break;
         working = working.map((it) => {
           if (it.id !== candidate.id || it.multiplier <= targetMult) return it;
-          const nextG = Math.max(1, Math.round(it.baseGrams * targetMult));
-          return {
-            ...it,
-            multiplier: targetMult,
-            estimatedGrams: nextG,
-            gramsInput: String(nextG),
-            calories: Math.round(it.baseCalories * targetMult),
-            protein: Math.round(it.baseProtein * targetMult * 10) / 10,
-            carbs: Math.round(it.baseCarbs * targetMult * 10) / 10,
-            fat: Math.round(it.baseFat * targetMult * 10) / 10,
-          };
+          return recomputeEditableItem(it, it.baseGrams, targetMult);
         });
       }
     }
 
-    // If still above remainingCalories, scale proportionally to fit
     const afterTrim = working.reduce((s, i) => s + i.calories, 0);
     if (afterTrim > remainingCalories && afterTrim > 0) {
       const ratio = remainingCalories / afterTrim;
       working = working.map((it) => {
         const m = Math.max(0.1, Math.round(it.multiplier * ratio * 100) / 100);
-        const nextG = Math.max(1, Math.round(it.baseGrams * m));
-        return {
-          ...it,
-          multiplier: m,
-          estimatedGrams: nextG,
-          gramsInput: String(nextG),
-          calories: Math.round(it.baseCalories * m),
-          protein: Math.round(it.baseProtein * m * 10) / 10,
-          carbs: Math.round(it.baseCarbs * m * 10) / 10,
-          fat: Math.round(it.baseFat * m * 10) / 10,
-        };
+        return recomputeEditableItem(it, it.baseGrams, m);
       });
     }
 
@@ -332,17 +321,9 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
         return;
       }
 
-      const appended: EditableItem[] = rec.items.map((item, idx) => ({
-        ...item,
-        id: `sup-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-        baseGrams: item.estimatedGrams,
-        baseCalories: item.calories,
-        baseProtein: item.protein,
-        baseCarbs: item.carbs,
-        baseFat: item.fat,
-        multiplier: 1,
-        gramsInput: String(item.estimatedGrams),
-      }));
+      const appended: EditableItem[] = rec.items.map((item, idx) =>
+        toEditableItem(item, `sup-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`)
+      );
 
       setItems((prev) => [...prev, ...appended]);
       setSupplementInput('');
@@ -356,22 +337,12 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     }
   };
 
+  // Changing "实际吃了" ONLY changes multiplier — leaves baseGrams (整份克重) intact!
   const updateMultiplier = (id: string, mult: number) => {
     setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const nextG = Math.max(1, Math.round(item.baseGrams * mult));
-        return {
-          ...item,
-          multiplier: mult,
-          estimatedGrams: nextG,
-          gramsInput: String(nextG),
-          calories: Math.round(item.baseCalories * mult),
-          protein: Math.round(item.baseProtein * mult * 10) / 10,
-          carbs: Math.round(item.baseCarbs * mult * 10) / 10,
-          fat: Math.round(item.baseFat * mult * 10) / 10,
-        };
-      })
+      prev.map((item) =>
+        item.id !== id ? item : recomputeEditableItem(item, item.baseGrams, mult)
+      )
     );
   };
 
@@ -379,6 +350,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, name } : it)));
   };
 
+  // Changing grams input ONLY corrects baseGrams (整份克重) — leaves "实际吃了" multiplier intact!
   const handleGramsInputChange = (id: string, raw: string) => {
     const cleaned = raw.replace(/[^\d]/g, '').slice(0, 4);
     const parsed = Number(cleaned);
@@ -388,18 +360,8 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
         if (!cleaned || parsed <= 0) {
           return { ...item, gramsInput: cleaned };
         }
-        const safeGrams = Math.min(5000, parsed);
-        const ratio = safeGrams / Math.max(1, item.baseGrams);
-        return {
-          ...item,
-          gramsInput: String(safeGrams),
-          multiplier: Math.round(ratio * 100) / 100,
-          estimatedGrams: safeGrams,
-          calories: Math.round(item.baseCalories * ratio),
-          protein: Math.round(item.baseProtein * ratio * 10) / 10,
-          carbs: Math.round(item.baseCarbs * ratio * 10) / 10,
-          fat: Math.round(item.baseFat * ratio * 10) / 10,
-        };
+        const safeBase = Math.min(5000, parsed);
+        return recomputeEditableItem(item, safeBase, item.multiplier, String(safeBase));
       })
     );
   };
@@ -408,7 +370,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     setItems((prev) =>
       prev.map((item) =>
         item.id === id && (!item.gramsInput || Number(item.gramsInput) <= 0)
-          ? { ...item, gramsInput: String(item.estimatedGrams) }
+          ? { ...item, gramsInput: String(item.baseGrams) }
           : item
       )
     );
@@ -863,18 +825,21 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                             value={item.name}
                             onChange={(e) => updateName(item.id, e.target.value)}
                           />
-                          <div style={{ textAlign: 'right', minWidth: 82 }}>
+                          <div style={{ textAlign: 'right', minWidth: 96 }}>
                             <div style={{ fontWeight: 800, fontSize: 15 }}>{item.calories} kcal</div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2, marginTop: 2 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: 2 }}>
+                              <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                                {dinersCount > 1 ? '单人份' : '整份'}
+                              </span>
                               <input
                                 type="text"
                                 inputMode="numeric"
-                                aria-label="精确克重"
+                                aria-label="整份克重"
                                 value={item.gramsInput}
                                 onChange={(e) => handleGramsInputChange(item.id, e.target.value)}
                                 onBlur={() => handleGramsInputBlur(item.id)}
                                 style={{
-                                  width: 52,
+                                  width: 48,
                                   padding: '1px 4px',
                                   fontSize: 11,
                                   fontWeight: 700,
@@ -899,6 +864,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                         </div>
 
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {Math.abs(item.multiplier - 1) > 0.01 && (
+                            <span style={{ color: 'var(--primary-dark)', fontWeight: 700, marginRight: 6 }}>
+                              实吃 {item.estimatedGrams}g ·
+                            </span>
+                          )}
                           蛋白 <strong>{item.protein}g</strong> · 碳水 {item.carbs}g · 脂肪 {item.fat}g
                         </div>
 
