@@ -46,6 +46,7 @@ import { ProfileView } from './components/ProfileView';
 import { PhotoAnalyzerModal } from './components/PhotoAnalyzerModal';
 import { FoodSearchModal } from './components/FoodSearchModal';
 import { WorkoutModal } from './components/WorkoutModal';
+import { EditFoodLogModal } from './components/EditFoodLogModal';
 
 type Tab = 'today' | 'trends' | 'favorites' | 'profile';
 
@@ -63,6 +64,7 @@ export default function App() {
   const [photoModalMeal, setPhotoModalMeal] = useState<MealType | null | undefined>(undefined);
   const [searchModalMeal, setSearchModalMeal] = useState<MealType | null | undefined>(undefined);
   const [workoutModalOpen, setWorkoutModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<FoodLogEntry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => setToast(msg);
@@ -146,6 +148,13 @@ export default function App() {
     setLogs(updated);
     saveLogs(updated);
     showToast('已删除该条饮食记录');
+  };
+
+  const handleUpdateLog = (updatedEntry: FoodLogEntry) => {
+    const updated = logs.map((l) => (l.id === updatedEntry.id ? updatedEntry : l));
+    setLogs(updated);
+    saveLogs(updated);
+    showToast(`已更新「${updatedEntry.name}」（${updatedEntry.calories} kcal）`);
   };
 
   const handleCopyYesterdayLogs = () => {
@@ -330,6 +339,7 @@ export default function App() {
             waterMl={water[selectedDate] || 0}
             favorites={favorites}
             onDeleteLog={handleDeleteLog}
+            onEditLog={(entry) => setEditingEntry(entry)}
             onToggleFavoriteFromLog={handleToggleFavoriteFromLog}
             onCopyYesterdayLogs={handleCopyYesterdayLogs}
             onOpenPhotoModal={(meal) => setPhotoModalMeal(meal ?? null)}
@@ -461,6 +471,17 @@ export default function App() {
           weightKg={profile.weightKg}
           onClose={() => setWorkoutModalOpen(false)}
           onAddWorkout={handleAddWorkout}
+        />
+      )}
+
+      {editingEntry && (
+        <EditFoodLogModal
+          entry={editingEntry}
+          todayCalories={selectedDayCalories}
+          targetCalories={effectiveTargetCalories}
+          onClose={() => setEditingEntry(null)}
+          onSave={handleUpdateLog}
+          onDelete={handleDeleteLog}
         />
       )}
     </div>

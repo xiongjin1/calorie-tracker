@@ -10,6 +10,7 @@ import {
   Dumbbell,
   Flame,
   Minus,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -44,6 +45,7 @@ interface TodayViewProps {
   waterMl: number;
   favorites: FavoriteFoodItem[];
   onDeleteLog: (id: string) => void;
+  onEditLog: (entry: FoodLogEntry) => void;
   onToggleFavoriteFromLog: (entry: FoodLogEntry) => void;
   onCopyYesterdayLogs: () => void;
   onOpenPhotoModal: (mealType?: MealType) => void;
@@ -67,6 +69,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   waterMl,
   favorites,
   onDeleteLog,
+  onEditLog,
   onToggleFavoriteFromLog,
   onCopyYesterdayLogs,
   onOpenPhotoModal,
@@ -550,7 +553,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                           <MealIcon mealType={mealType} size={18} badge={false} />
                         </div>
                       )}
-                      <div className="food-info">
+                      <div
+                        className="food-info"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => onEditLog(entry)}
+                        title="点击修改这条记录"
+                      >
                         <div className="food-name-line">
                           <span className="food-name">{entry.name}</span>
                           {(entry.source === 'ai-photo' || entry.source === 'demo-photo') && (
@@ -568,10 +576,22 @@ export const TodayView: React.FC<TodayViewProps> = ({
                           {entry.fat}g
                         </div>
                       </div>
-                      <div className="food-kcal">
+                      <div
+                        className="food-kcal"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => onEditLog(entry)}
+                      >
                         <div className="food-kcal-num">{entry.calories}</div>
                         <div className="food-kcal-unit">kcal</div>
                       </div>
+                      <button
+                        className="delete-btn"
+                        aria-label={`修改 ${entry.name}`}
+                        title="修改记录"
+                        onClick={() => onEditLog(entry)}
+                      >
+                        <Pencil size={14} />
+                      </button>
                       <button
                         className="delete-btn"
                         style={{ color: fav ? '#F59E0B' : undefined }}
