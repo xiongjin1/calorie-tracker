@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -54,6 +54,7 @@ interface TodayViewProps {
   onDeleteWorkout: (id: string) => void;
   onToggleIncludeExercise: () => void;
   onAdjustWater: (deltaMl: number) => void;
+  onSetWater: (totalMl: number) => void;
   onGoToProfile: () => void;
 }
 
@@ -78,8 +79,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onDeleteWorkout,
   onToggleIncludeExercise,
   onAdjustWater,
+  onSetWater,
   onGoToProfile,
 }) => {
+  const [showCustomWater, setShowCustomWater] = useState(false);
+  const [customWaterInput, setCustomWaterInput] = useState('');
   const todayStr = getTodayDateStr();
   const isToday = selectedDate === todayStr;
 
@@ -426,7 +430,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <Droplets size={16} color="#0EA5E9" />
             今日饮水打卡
           </h3>
-          <span style={{ fontSize: 13, fontWeight: 700, color: '#0284C7' }}>
+          <span
+            style={{ fontSize: 13, fontWeight: 700, color: '#0284C7', cursor: 'pointer' }}
+            onClick={() => setShowCustomWater((v) => !v)}
+            title="点击自定义饮水量"
+          >
             {waterMl} / {effectiveWaterTarget} ml
           </span>
         </div>
@@ -441,47 +449,120 @@ export const TodayView: React.FC<TodayViewProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            {workedOut
-              ? '锻炼日自动 +500ml 补水目标'
-              : `按体重 35ml/kg 推荐 (${waterPercent}%)`}
-          </span>
-          <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {workedOut
+                ? '锻炼日自动 +500ml 补水目标'
+                : `按体重 35ml/kg 推荐 (${waterPercent}%)`}
+            </span>
+            <button
+              className={`chip ${showCustomWater ? 'active' : ''}`}
+              style={{ padding: '4px 10px', fontSize: 11 }}
+              onClick={() => setShowCustomWater((v) => !v)}
+            >
+              {showCustomWater ? '收起自定义' : '自定义 ml'}
+            </button>
+          </div>
+
+          <div className="chip-row">
             <button
               className="chip"
               style={{ padding: '5px 9px' }}
               disabled={waterMl <= 0}
-              onClick={() => onAdjustWater(-250)}
-              aria-label="减少250毫升"
+              onClick={() => onAdjustWater(-100)}
+              aria-label="减少100毫升"
             >
-              <Minus size={12} />
+              <Minus size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+              100ml
             </button>
-            <button
-              className="chip"
-              style={{
-                padding: '5px 10px',
-                background: '#E0F2FE',
-                color: '#0369A1',
-                borderColor: '#BAE6FD',
-              }}
-              onClick={() => onAdjustWater(250)}
-            >
-              +250ml
-            </button>
-            <button
-              className="chip"
-              style={{
-                padding: '5px 10px',
-                background: '#0284C7',
-                color: '#fff',
-                borderColor: '#0284C7',
-              }}
-              onClick={() => onAdjustWater(500)}
-            >
-              +500ml
-            </button>
+            {[100, 250, 350, 500].map((ml) => (
+              <button
+                key={ml}
+                className="chip"
+                style={{
+                  padding: '5px 10px',
+                  background: ml >= 350 ? '#0284C7' : '#E0F2FE',
+                  color: ml >= 350 ? '#fff' : '#0369A1',
+                  borderColor: ml >= 350 ? '#0284C7' : '#BAE6FD',
+                }}
+                onClick={() => onAdjustWater(ml)}
+              >
+                +{ml}ml
+              </button>
+            ))}
           </div>
+
+          {showCustomWater && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                background: 'var(--surface-soft)',
+                border: '1px solid var(--border)',
+                borderRadius: 12,
+                padding: '8px',
+              }}
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                className="input"
+                style={{ flex: 1, padding: '6px 9px', fontSize: 13, background: '#fff', minWidth: 0 }}
+                placeholder="输入任意毫升数，如 180 / 600"
+                value={customWaterInput}
+                onChange={(e) => setCustomWaterInput(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+              />
+              <button
+                className="chip"
+                style={{
+                  padding: '6px 9px',
+                  background: '#0284C7',
+                  color: '#fff',
+                  borderColor: '#0284C7',
+                }}
+                disabled={!Number(customWaterInput)}
+                onClick={() => {
+                  const val = Number(customWaterInput);
+                  if (val > 0) {
+                    onAdjustWater(val);
+                    setCustomWaterInput('');
+                  }
+                }}
+              >
+                +加上
+              </button>
+              <button
+                className="chip"
+                style={{ padding: '6px 9px', background: '#fff' }}
+                disabled={!Number(customWaterInput) || waterMl <= 0}
+                onClick={() => {
+                  const val = Number(customWaterInput);
+                  if (val > 0) {
+                    onAdjustWater(-val);
+                    setCustomWaterInput('');
+                  }
+                }}
+              >
+                -减去
+              </button>
+              <button
+                className="chip"
+                style={{ padding: '6px 9px', background: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' }}
+                disabled={customWaterInput === ''}
+                onClick={() => {
+                  const val = Number(customWaterInput);
+                  if (Number.isFinite(val)) {
+                    onSetWater(val);
+                    setCustomWaterInput('');
+                  }
+                }}
+              >
+                设为总量
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

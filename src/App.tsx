@@ -238,7 +238,17 @@ export default function App() {
     saveWater(next);
     if (deltaMl > 0) {
       showToast(`💧 饮水 +${deltaMl}ml（今日累计 ${nextVal}ml）`);
+    } else if (deltaMl < 0) {
+      showToast(`💧 饮水 ${deltaMl}ml（今日累计 ${nextVal}ml）`);
     }
+  };
+
+  const handleSetWater = (totalMl: number) => {
+    const nextVal = Math.max(0, Math.min(8000, Math.round(totalMl)));
+    const next = { ...water, [selectedDate]: nextVal };
+    setWater(next);
+    saveWater(next);
+    showToast(`💧 今日饮水总量已设为 ${nextVal}ml`);
   };
 
   const handleLogWeight = (weightKg: number, date: string) => {
@@ -348,6 +358,7 @@ export default function App() {
             onDeleteWorkout={handleDeleteWorkout}
             onToggleIncludeExercise={handleToggleIncludeExercise}
             onAdjustWater={handleAdjustWater}
+            onSetWater={handleSetWater}
             onGoToProfile={() => setActiveTab('profile')}
           />
         )}
