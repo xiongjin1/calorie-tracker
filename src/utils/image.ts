@@ -1,6 +1,6 @@
 /**
  * Compresses an uploaded/captured photo into:
- * 1) A medium-res JPEG base64 string (max 1024px) for AI Vision APIs
+ * 1) A balanced JPEG base64 string (max 1152px, capped ~350KB) for fast, reliable Vision AI APIs
  * 2) A tiny thumbnail data URL (max 160px) for saving in localStorage meal logs
  */
 export interface CompressedImage {
@@ -14,13 +14,20 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片读取超时，请换一张照片或重新拍摄'));
+    }, 15000);
+
     img.onload = () => {
+      clearTimeout(timer);
       URL.revokeObjectURL(url);
       resolve(img);
     };
-    img.onerror = (err) => {
+    img.onerror = () => {
+      clearTimeout(timer);
       URL.revokeObjectURL(url);
-      reject(err);
+      reject(new Error('无法读取该图片格式，请重新拍照或选择 JPG/PNG 图片'));
     };
     img.src = url;
   });
@@ -49,8 +56,12 @@ function resizeToDataUrl(
 
 export async function compressFoodImage(file: File): Promise<CompressedImage> {
   const img = await loadImage(file);
-  // 1536px @ 0.90 keeps nutrition facts & ingredients label text razor-sharp for Vision AI
-  const apiDataUrl = resizeToDataUrl(img, 1536, 0.9);
+  // Start at 1152px @ 0.82 (clear enough for nutrition labels, fast to upload on mobile)
+  let apiDataUrl = resizeToDataUrl(img, 1152, 0.82);
+  // If still large (> 450KB data URL), compress a bit more so VL APIs don't time out
+  if (apiDataUrl.length > 450_000) {
+    apiDataUrl = resizeToDataUrl(img, 1024, 0.72);
+  }
   const thumbDataUrl = resizeToDataUrl(img, 160, 0.65);
   const apiBase64 = apiDataUrl.replace(/^data:image\/\w+;base64,/, '');
 

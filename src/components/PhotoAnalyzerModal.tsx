@@ -135,6 +135,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
 }) => {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const albumInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const isDeepSeekTextDefault =
     aiSettings.provider === 'deepseek' &&
@@ -151,6 +152,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
   const [textInput, setTextInput] = useState('');
   const [image, setImage] = useState<CompressedImage | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState('AI 正在识别食物...');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecognitionResult | null>(null);
   const [items, setItems] = useState<EditableItem[]>([]);
@@ -251,30 +253,56 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     );
   };
 
+  const handleCancelAnalyze = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+  };
+
+  const handleCloseSafe = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    onClose();
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setError(null);
     setResult(null);
     setItems([]);
     setAutoScaledNotice(null);
     setLoading(true);
+    setLoadingStep('正在压缩优化图片...');
 
     try {
       const compressed = await compressFoodImage(file);
+      if (controller.signal.aborted) return;
       setImage(compressed);
+      setLoadingStep('AI 正在识图并计算热量...');
       const rec = await recognizeFoodFromImage(
         compressed,
         aiSettings,
         file.name,
-        buildDiningCtx(dinersCount)
+        buildDiningCtx(dinersCount),
+        controller.signal
       );
+      if (controller.signal.aborted) return;
       applyResult(rec, dinersCount);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '识别失败，请稍后重试');
+      if (!controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : '识别失败，请稍后重试');
+      }
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       setLoading(false);
     }
   };
@@ -409,11 +437,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
   const providerLabel = PROVIDER_PRESETS[aiSettings.provider].label;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={handleCloseSafe}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 className="modal-title">✨ AI 智能算热量</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <button className="icon-btn" onClick={handleCloseSafe} aria-label="关闭">
             <X size={20} />
           </button>
         </div>
@@ -667,7 +695,19 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                   {loading && (
                     <div className="scanning-overlay">
                       <div className="spinner" />
-                      <span>AI 正在识别食物并计算你的建议份量...</span>
+                      <span>{loadingStep}</span>
+                      <button
+                        className="chip"
+                        style={{
+                          background: 'rgba(255,255,255,0.2)',
+                          color: '#fff',
+                          borderColor: 'rgba(255,255,255,0.45)',
+                          marginTop: 4,
+                        }}
+                        onClick={handleCancelAnalyze}
+                      >
+                        取消识别
+                      </button>
                     </div>
                   )}
                 </div>

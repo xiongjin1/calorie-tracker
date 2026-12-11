@@ -104,22 +104,56 @@ ${diningRule}
 5. 如果内容与食物无关，items 返回空数组，并在 summary 中温和提示。`;
 }
 
-async function fetchWithTimeout(
+async function fetchJsonWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs = 45000
-): Promise<Response> {
+  errorPrefix: string,
+  externalSignal?: AbortSignal,
+  timeoutMs = 40000
+): Promise<any> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      throw new Error('已取消本次识别');
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
   try {
-    return await fetch(url, { ...init, cache: 'no-store', signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    const rawText = await res.text();
+    if (!res.ok) {
+      return { __httpError: true, status: res.status, statusText: res.statusText, rawText };
+    }
+    try {
+      return JSON.parse(rawText);
+    } catch {
+      throw new Error(`${errorPrefix}返回了非 JSON 数据，请稍后重试`);
+    }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('AI 响应超时（45秒），请检查网络连接或稍后重试');
+      if (timedOut) {
+        throw new Error('AI 响应超时（40秒），可能是图片较大或模型繁忙，请重试或换用文字估算');
+      }
+      throw new Error('已取消本次识别');
     }
-    throw new Error('网络请求失败，请检查网络或 API Base URL 是否可访问');
+    if (err instanceof Error && err.message.startsWith(errorPrefix)) {
+      throw err;
+    }
+    throw new Error('网络请求失败，请检查网络连接或 API Base URL 是否正确');
   } finally {
     clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
@@ -204,7 +238,8 @@ function normalizeItems(rawItems: unknown[]): RecognizedFoodItem[] {
 async function recognizeWithGemini(
   image: CompressedImage,
   settings: AISettings,
-  ctx?: DiningContext
+  ctx?: DiningContext,
+  signal?: AbortSignal
 ): Promise<RecognitionResult> {
   const model = settings.model.trim() || PROVIDER_PRESETS.gemini.defaultModel;
   const baseUrl = (settings.baseUrl.trim() || PROVIDER_PRESETS.gemini.defaultBaseUrl).replace(
@@ -213,38 +248,42 @@ async function recognizeWithGemini(
   );
   const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
 
-  const res = await fetchWithTimeout(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: buildSystemPrompt(ctx) },
-            {
-              inline_data: {
-                mime_type: image.mimeType,
-                data: image.apiBase64,
+  const data = await fetchJsonWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: buildSystemPrompt(ctx) },
+              {
+                inline_data: {
+                  mime_type: image.mimeType,
+                  data: image.apiBase64,
+                },
               },
-            },
-          ],
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.15,
+          maxOutputTokens: 1024,
+          responseMimeType: 'application/json',
         },
-      ],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+      }),
+    },
+    'Gemini API ',
+    signal
+  );
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
+  if (data?.__httpError) {
     throw new Error(
-      `Gemini API 请求失败 (${res.status})：${errText.slice(0, 180) || res.statusText}`
+      `Gemini API 请求失败 (${data.status})：${String(data.rawText || '').slice(0, 180) || data.statusText}`
     );
   }
 
-  const data = await res.json();
   const contentText: string =
     data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') ||
     '';
@@ -266,52 +305,58 @@ async function recognizeWithGemini(
 async function recognizeWithOpenAICompatible(
   image: CompressedImage,
   settings: AISettings,
-  ctx?: DiningContext
+  ctx?: DiningContext,
+  signal?: AbortSignal
 ): Promise<RecognitionResult> {
   const preset = PROVIDER_PRESETS[settings.provider];
   const model = settings.model.trim() || preset.defaultModel;
   const baseUrl = (settings.baseUrl.trim() || preset.defaultBaseUrl).replace(/\/+$/, '');
   const url = `${baseUrl}/chat/completions`;
 
-  const res = await fetchWithTimeout(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${settings.apiKey.trim()}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: buildSystemPrompt(ctx) },
-            {
-              type: 'image_url',
-              image_url: {
-                url: image.apiDataUrl,
+  const data = await fetchJsonWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.apiKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        // Use 0.15 + max_tokens cap to avoid greedy repetition loops on open-weight VL models (e.g. deepseek-vl2)
+        temperature: 0.15,
+        max_tokens: 1024,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: buildSystemPrompt(ctx) },
+              {
+                type: 'image_url',
+                image_url: {
+                  url: image.apiDataUrl,
+                },
               },
-            },
-          ],
-        },
-      ],
-    }),
-  });
+            ],
+          },
+        ],
+      }),
+    },
+    `${preset.label} `,
+    signal
+  );
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
+  if (data?.__httpError) {
     if (settings.provider === 'deepseek' && model.includes('deepseek-chat')) {
       throw new Error(
-        `官方 deepseek-chat 是纯文本模型，暂不支持直接传图。请切换到「✍️ AI 描述算热量」用 DeepSeek 文字估算，或在设置里将模型改为支持识图的 deepseek-ai/deepseek-vl2（如硅基流动接口）。`
+        `官方 deepseek-chat 是纯文本模型，暂不支持直接传图。请切换到「✍️ 文字描述 (DeepSeek)」用文字估算，或在设置里将模型改为支持识图的 deepseek-ai/deepseek-vl2（如硅基流动接口）。`
       );
     }
     throw new Error(
-      `${preset.label} 请求失败 (${res.status})：${errText.slice(0, 180) || res.statusText}`
+      `${preset.label} 请求失败 (${data.status})：${String(data.rawText || '').slice(0, 180) || data.statusText}`
     );
   }
 
-  const data = await res.json();
   const rawContent = data?.choices?.[0]?.message?.content;
   const contentText =
     typeof rawContent === 'string'
@@ -363,27 +408,32 @@ export async function estimateFoodFromText(
     );
     const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
 
-    const res = await fetchWithTimeout(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: `${prompt}\n\n用户饮食描述：${trimmed}` }],
+    const data = await fetchJsonWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [{ text: `${prompt}\n\n用户饮食描述：${trimmed}` }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 1024,
+            responseMimeType: 'application/json',
           },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+        }),
+      },
+      'Gemini '
+    );
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Gemini 请求失败 (${res.status})：${errText.slice(0, 180) || res.statusText}`);
+    if (data?.__httpError) {
+      throw new Error(
+        `Gemini 请求失败 (${data.status})：${String(data.rawText || '').slice(0, 180) || data.statusText}`
+      );
     }
-    const data = await res.json();
     const contentText =
       data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') ||
       '';
@@ -406,35 +456,38 @@ export async function estimateFoodFromText(
   const isReasoner = model.toLowerCase().includes('reasoner');
   const payload: Record<string, unknown> = {
     model,
+    max_tokens: 1024,
     messages: [
       { role: 'system', content: prompt },
       { role: 'user', content: `我这顿吃了（${diners}人用餐）：${trimmed}` },
     ],
   };
   if (!isReasoner) {
-    payload.temperature = 0;
+    payload.temperature = 0.15;
     if (settings.provider === 'deepseek') {
       payload.response_format = { type: 'json_object' };
     }
   }
 
-  const res = await fetchWithTimeout(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${settings.apiKey.trim()}`,
+  const data = await fetchJsonWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.apiKey.trim()}`,
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    `${preset.label} `
+  );
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
+  if (data?.__httpError) {
     throw new Error(
-      `${preset.label} 请求失败 (${res.status})：${errText.slice(0, 180) || res.statusText}`
+      `${preset.label} 请求失败 (${data.status})：${String(data.rawText || '').slice(0, 180) || data.statusText}`
     );
   }
 
-  const data = await res.json();
   const contentText = String(data?.choices?.[0]?.message?.content || '');
   if (!contentText) {
     throw new Error(`${preset.label} 未返回有效结果，请重试`);
@@ -455,7 +508,8 @@ export async function recognizeFoodFromImage(
   image: CompressedImage,
   settings: AISettings,
   _fileName = '',
-  ctx?: DiningContext
+  ctx?: DiningContext,
+  signal?: AbortSignal
 ): Promise<RecognitionResult> {
   if (!settings.apiKey.trim()) {
     throw new Error(
@@ -464,7 +518,7 @@ export async function recognizeFoodFromImage(
   }
 
   if (settings.provider === 'gemini') {
-    return recognizeWithGemini(image, settings, ctx);
+    return recognizeWithGemini(image, settings, ctx, signal);
   }
-  return recognizeWithOpenAICompatible(image, settings, ctx);
+  return recognizeWithOpenAICompatible(image, settings, ctx, signal);
 }
