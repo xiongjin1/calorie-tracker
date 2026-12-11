@@ -504,6 +504,93 @@ export async function estimateFoodFromText(
   };
 }
 
+export async function testAIConnection(
+  settings: AISettings
+): Promise<{ ok: boolean; latencyMs: number; message: string }> {
+  const apiKey = settings.apiKey.trim();
+  if (!apiKey) {
+    return { ok: false, latencyMs: 0, message: '请先填入 API Key' };
+  }
+  const start = Date.now();
+  try {
+    if (settings.provider === 'gemini') {
+      const model = settings.model.trim() || PROVIDER_PRESETS.gemini.defaultModel;
+      const baseUrl = (settings.baseUrl.trim() || PROVIDER_PRESETS.gemini.defaultBaseUrl).replace(
+        /\/+$/,
+        ''
+      );
+      const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const data = await fetchJsonWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: '回复OK' }] }],
+            generationConfig: { maxOutputTokens: 8 },
+          }),
+        },
+        'Gemini ',
+        undefined,
+        15000
+      );
+      if (data?.__httpError) {
+        return {
+          ok: false,
+          latencyMs: Date.now() - start,
+          message: `连接失败 (${data.status})：${String(data.rawText || '').slice(0, 120) || data.statusText}`,
+        };
+      }
+      return {
+        ok: true,
+        latencyMs: Date.now() - start,
+        message: `连接成功！模型 ${model} 响应正常`,
+      };
+    }
+
+    const preset = PROVIDER_PRESETS[settings.provider];
+    const model = settings.model.trim() || preset.defaultModel;
+    const baseUrl = (settings.baseUrl.trim() || preset.defaultBaseUrl).replace(/\/+$/, '');
+    const url = `${baseUrl}/chat/completions`;
+    const data = await fetchJsonWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 16,
+          messages: [{ role: 'user', content: '回复OK' }],
+        }),
+      },
+      `${preset.label} `,
+      undefined,
+      15000
+    );
+    if (data?.__httpError) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        message: `连接失败 (${data.status})：${String(data.rawText || '').slice(0, 120) || data.statusText}`,
+      };
+    }
+    return {
+      ok: true,
+      latencyMs: Date.now() - start,
+      message: `连接成功！模型 ${model} 响应正常`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      message: err instanceof Error ? err.message : '连接测试失败',
+    };
+  }
+}
+
 export async function recognizeFoodFromImage(
   image: CompressedImage,
   settings: AISettings,

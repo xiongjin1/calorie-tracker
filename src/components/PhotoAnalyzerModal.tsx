@@ -265,6 +265,40 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     onClose();
   };
 
+  const runImageRecognition = async (compressed: CompressedImage, fileName = '') => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setError(null);
+    setResult(null);
+    setItems([]);
+    setAutoScaledNotice(null);
+    setLoading(true);
+    setLoadingStep('AI 正在识图并计算热量...');
+
+    try {
+      const rec = await recognizeFoodFromImage(
+        compressed,
+        aiSettings,
+        fileName,
+        buildDiningCtx(dinersCount),
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      applyResult(rec, dinersCount);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : '识别失败，请稍后重试');
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      setLoading(false);
+    }
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -285,23 +319,10 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
       const compressed = await compressFoodImage(file);
       if (controller.signal.aborted) return;
       setImage(compressed);
-      setLoadingStep('AI 正在识图并计算热量...');
-      const rec = await recognizeFoodFromImage(
-        compressed,
-        aiSettings,
-        file.name,
-        buildDiningCtx(dinersCount),
-        controller.signal
-      );
-      if (controller.signal.aborted) return;
-      applyResult(rec, dinersCount);
+      await runImageRecognition(compressed, file.name);
     } catch (err) {
       if (!controller.signal.aborted) {
-        setError(err instanceof Error ? err.message : '识别失败，请稍后重试');
-      }
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
+        setError(err instanceof Error ? err.message : '图片处理失败，请重试');
       }
       setLoading(false);
     }
@@ -774,9 +795,30 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
           {error && (
             <div className="status-banner danger">
               <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-              <div>
+              <div style={{ flex: 1 }}>
                 <div className="status-banner-title">识别遇到问题</div>
                 <div>{error}</div>
+                {mode === 'photo' && image && !loading && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button
+                      className="chip"
+                      style={{ background: '#fff', color: 'var(--danger-text)', borderColor: '#FCA5A5' }}
+                      onClick={() => runImageRecognition(image)}
+                    >
+                      🔄 重试这张图
+                    </button>
+                    <button
+                      className="chip"
+                      style={{ background: '#fff', color: 'var(--text)', borderColor: 'var(--border)' }}
+                      onClick={() => {
+                        setMode('text');
+                        setError(null);
+                      }}
+                    >
+                      改用文字估算
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}

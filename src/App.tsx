@@ -66,14 +66,21 @@ export default function App() {
   const [workoutModalOpen, setWorkoutModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FoodLogEntry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [lastDeletedEntry, setLastDeletedEntry] = useState<FoodLogEntry | null>(null);
 
-  const showToast = (msg: string) => setToast(msg);
+  const showToast = (msg: string, deletedEntry: FoodLogEntry | null = null) => {
+    setToast(msg);
+    setLastDeletedEntry(deletedEntry);
+  };
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 2600);
+    const timer = setTimeout(() => {
+      setToast(null);
+      setLastDeletedEntry(null);
+    }, lastDeletedEntry ? 4200 : 2600);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, lastDeletedEntry]);
 
   const targets = useMemo(() => calculateNutritionTargets(profile), [profile]);
 
@@ -144,10 +151,22 @@ export default function App() {
   };
 
   const handleDeleteLog = (id: string) => {
+    const target = logs.find((l) => l.id === id) || null;
     const updated = logs.filter((l) => l.id !== id);
     setLogs(updated);
     saveLogs(updated);
-    showToast('已删除该条饮食记录');
+    showToast(
+      target ? `已删除「${target.name}」` : '已删除该条饮食记录',
+      target
+    );
+  };
+
+  const handleUndoDelete = () => {
+    if (!lastDeletedEntry) return;
+    const restored = [lastDeletedEntry, ...logs];
+    setLogs(restored);
+    saveLogs(restored);
+    showToast(`已恢复「${lastDeletedEntry.name}」`);
   };
 
   const handleUpdateLog = (updatedEntry: FoodLogEntry) => {
@@ -335,7 +354,32 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {toast && <div className="toast">{toast}</div>}
+      {toast && (
+        <div
+          className="toast"
+          style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+        >
+          <span>{toast}</span>
+          {lastDeletedEntry && (
+            <button
+              onClick={handleUndoDelete}
+              style={{
+                border: 'none',
+                background: '#10B981',
+                color: '#fff',
+                borderRadius: 999,
+                padding: '3px 10px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              撤销
+            </button>
+          )}
+        </div>
+      )}
 
       <main className="main-content">
         {activeTab === 'today' && (

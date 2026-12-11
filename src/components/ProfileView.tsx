@@ -23,7 +23,7 @@ import type {
   UserProfile,
 } from '../types';
 import { ACTIVITY_CONFIG, GOAL_CONFIG } from '../utils/nutrition';
-import { PROVIDER_PRESETS } from '../services/visionApi';
+import { PROVIDER_PRESETS, testAIConnection } from '../services/visionApi';
 import { GoalIcon } from './Icons';
 
 interface ProfileViewProps {
@@ -61,6 +61,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [scienceOpen, setScienceOpen] = useState(true);
+  const [testingAI, setTestingAI] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const patchProfile = (partial: Partial<UserProfile>) => {
     onUpdateProfile({ ...profile, ...partial });
@@ -68,6 +71,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleProviderChange = (provider: AIProvider) => {
     const preset = PROVIDER_PRESETS[provider];
+    setTestResult(null);
     onUpdateAISettings({
       ...aiSettings,
       provider,
@@ -76,9 +80,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     });
   };
 
+  const handleTestAI = async () => {
+    setTestingAI(true);
+    setTestResult(null);
+    const res = await testAIConnection(aiSettings);
+    const sec = (res.latencyMs / 1000).toFixed(1);
+    setTestResult({
+      ok: res.ok,
+      text: res.ok ? `✅ ${res.message}（耗时 ${sec}s）` : `❌ ${res.message}`,
+    });
+    setTestingAI(false);
+  };
+
   const handleSaveHint = () => {
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 1800);
+  };
+
+  const handleClearClick = () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      setTimeout(() => setConfirmClear(false), 4000);
+      return;
+    }
+    setConfirmClear(false);
+    onClearTodayLogs();
   };
 
   const goalMeta = GOAL_CONFIG[profile.goal];
@@ -362,6 +388,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, lineHeight: 1.5 }}>
               {providerMeta.helpText}
             </span>
+
+            {aiSettings.provider === 'deepseek' && (
+              <div className="chip-row" style={{ marginTop: 4 }}>
+                <button
+                  className={`chip ${aiSettings.model === 'deepseek-chat' ? 'active' : ''}`}
+                  style={{ fontSize: 11 }}
+                  onClick={() =>
+                    onUpdateAISettings({
+                      ...aiSettings,
+                      model: 'deepseek-chat',
+                      baseUrl: 'https://api.deepseek.com/v1',
+                    })
+                  }
+                >
+                  官方文字版 (deepseek-chat)
+                </button>
+                <button
+                  className={`chip ${aiSettings.model.includes('deepseek-vl2') ? 'active' : ''}`}
+                  style={{ fontSize: 11 }}
+                  onClick={() =>
+                    onUpdateAISettings({
+                      ...aiSettings,
+                      model: 'deepseek-ai/deepseek-vl2',
+                      baseUrl: 'https://api.siliconflow.cn/v1',
+                    })
+                  }
+                >
+                  硅基流动识图版 (deepseek-vl2)
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -422,10 +479,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          <button className="btn btn-soft" onClick={handleSaveHint}>
-            <Check size={16} />
-            {savedNotice ? '已自动保存到本地！' : '保存配置'}
-          </button>
+          <div className="form-grid-2">
+            <button
+              className="btn btn-secondary"
+              disabled={testingAI || !aiSettings.apiKey.trim()}
+              onClick={handleTestAI}
+            >
+              {testingAI ? '测试中...' : '🧪 测试连接'}
+            </button>
+            <button className="btn btn-soft" onClick={handleSaveHint}>
+              <Check size={16} />
+              {savedNotice ? '已保存到本地！' : '保存配置'}
+            </button>
+          </div>
+
+          {testResult && (
+            <div
+              style={{
+                fontSize: 12,
+                padding: '8px 10px',
+                borderRadius: 10,
+                background: testResult.ok ? 'var(--primary-soft)' : 'var(--danger-soft)',
+                color: testResult.ok ? '#065F46' : 'var(--danger-text)',
+                lineHeight: 1.5,
+              }}
+            >
+              {testResult.text}
+            </div>
+          )}
         </div>
       </div>
 
@@ -474,10 +555,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           className="btn btn-danger-soft"
           style={{ width: '100%' }}
-          onClick={onClearTodayLogs}
+          onClick={handleClearClick}
         >
           <Trash2 size={16} />
-          清空今日饮食记录
+          {confirmClear ? '再次点击确认清空今日记录（4秒后取消）' : '清空今日饮食记录'}
         </button>
       </div>
     </>
