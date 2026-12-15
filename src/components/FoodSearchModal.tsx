@@ -9,6 +9,7 @@ interface FoodSearchModalProps {
   selectedDate: string;
   todayCalories: number;
   targetCalories: number;
+  allLogs: FoodLogEntry[];
   onClose: () => void;
   onAddEntries: (entries: FoodLogEntry[]) => void;
 }
@@ -20,10 +21,13 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
   selectedDate,
   todayCalories,
   targetCalories,
+  allLogs,
   onClose,
   onAddEntries,
 }) => {
-  const [tab, setTab] = useState<'database' | 'custom'>('database');
+  const [tab, setTab] = useState<'history' | 'database' | 'custom'>(
+    allLogs.length > 0 ? 'history' : 'database'
+  );
   const [mealType, setMealType] = useState<MealType>(
     initialMealType || guessMealTypeByTime()
   );
@@ -48,6 +52,36 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
       return catMatch && qMatch;
     });
   }, [query, category]);
+
+  const historyFoods = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const seen = new Map<string, { entry: FoodLogEntry; count: number }>();
+    for (const item of allLogs) {
+      const key = `${item.name.trim()}|${item.grams}|${item.calories}`;
+      const existing = seen.get(key);
+      if (!existing) {
+        seen.set(key, { entry: item, count: 1 });
+      } else {
+        existing.count += 1;
+      }
+    }
+    return Array.from(seen.values()).filter(
+      ({ entry }) => !q || entry.name.toLowerCase().includes(q)
+    );
+  }, [allLogs, query]);
+
+  const handleQuickAddHistory = (entry: FoodLogEntry) => {
+    onAddEntries([
+      {
+        ...entry,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: selectedDate,
+        mealType,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    onClose();
+  };
 
   const handlePickFood = (food: FoodItem) => {
     setSelectedFood(food);
@@ -132,15 +166,27 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
           </div>
 
           {/* Mode tabs */}
-          <div className="segment-group">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+            <button
+              className={`segment-btn ${tab === 'history' ? 'active' : ''}`}
+              style={{ fontSize: 13, padding: '9px 6px' }}
+              onClick={() => {
+                setTab('history');
+                setSelectedFood(null);
+              }}
+            >
+              吃过的 ({historyFoods.length})
+            </button>
             <button
               className={`segment-btn ${tab === 'database' ? 'active' : ''}`}
+              style={{ fontSize: 13, padding: '9px 6px' }}
               onClick={() => setTab('database')}
             >
               常见食物库
             </button>
             <button
               className={`segment-btn ${tab === 'custom' ? 'active' : ''}`}
+              style={{ fontSize: 13, padding: '9px 6px' }}
               onClick={() => {
                 setTab('custom');
                 setSelectedFood(null);
@@ -149,6 +195,83 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
               手动自定义
             </button>
           </div>
+
+          {tab === 'history' && (
+            <>
+              <div style={{ position: 'relative' }}>
+                <Search
+                  size={16}
+                  style={{
+                    position: 'absolute',
+                    left: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-muted)',
+                  }}
+                />
+                <input
+                  className="input"
+                  style={{ paddingLeft: 36 }}
+                  placeholder="搜索之前吃过的食物，点一下直接添加（免再识图）..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  maxHeight: 350,
+                  overflowY: 'auto',
+                }}
+              >
+                {historyFoods.map(({ entry, count }) => (
+                  <button
+                    key={`${entry.name}-${entry.grams}-${entry.calories}`}
+                    onClick={() => handleQuickAddHistory(entry)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '11px 12px',
+                      borderRadius: 12,
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-soft)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>
+                        {entry.name}
+                        {count > 1 && (
+                          <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, marginLeft: 6 }}>
+                            吃过 {count} 次
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                        {entry.grams}g · 蛋白 {entry.protein}g · 碳水 {entry.carbs}g · 脂 {entry.fat}g
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--primary-dark)' }}>
+                        {entry.calories} kcal
+                      </div>
+                      <Plus size={16} color="#10B981" />
+                    </div>
+                  </button>
+                ))}
+                {historyFoods.length === 0 && (
+                  <div className="empty-meal">
+                    还没有历史饮食记录，先拍照或从「常见食物库」记一笔，以后就能在这里一键复吃！
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           {tab === 'database' && !selectedFood && (
             <>

@@ -3,6 +3,7 @@ import type {
   FavoriteFoodItem,
   FoodLogEntry,
   UserProfile,
+  VitaminMap,
   WaterMap,
   WeightEntry,
   WorkoutEntry,
@@ -16,6 +17,7 @@ const KEYS = {
   WORKOUTS: 'caltrack_workouts_v1',
   WEIGHTS: 'caltrack_weights_v1',
   WATER: 'caltrack_water_v1',
+  VITAMINS: 'caltrack_vitamins_v1',
   FAVORITES: 'caltrack_favorites_v1',
 };
 
@@ -122,6 +124,21 @@ export function loadWater(): WaterMap {
 
 export function saveWater(water: WaterMap): void {
   localStorage.setItem(KEYS.WATER, JSON.stringify(water));
+}
+
+export function loadVitamins(): VitaminMap {
+  try {
+    const raw = localStorage.getItem(KEYS.VITAMINS);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveVitamins(vitamins: VitaminMap): void {
+  localStorage.setItem(KEYS.VITAMINS, JSON.stringify(vitamins));
 }
 
 export function loadFavorites(): FavoriteFoodItem[] {

@@ -108,6 +108,10 @@ export interface WaterMap {
   [date: string]: number; // ml consumed on YYYY-MM-DD
 }
 
+export interface VitaminMap {
+  [date: string]: boolean; // whether vitamins were taken on YYYY-MM-DD
+}
+
 export type AIProvider = 'deepseek' | 'gemini' | 'zhipu' | 'qwen' | 'openai-compatible';
 
 export interface AISettings {
@@ -151,5 +155,6 @@ export interface AppBackupPayload {
   workouts: WorkoutEntry[];
   weights: WeightEntry[];
   water: WaterMap;
+  vitamins?: VitaminMap;
   favorites: FavoriteFoodItem[];
 }

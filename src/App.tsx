@@ -13,6 +13,7 @@ import type {
   FoodLogEntry,
   MealType,
   UserProfile,
+  VitaminMap,
   WaterMap,
   WeightEntry,
   WorkoutEntry,
@@ -22,12 +23,14 @@ import {
   getDateOffsetStr,
   getTodayDateStr,
   GOAL_CONFIG,
+  MEAL_CONFIG,
 } from './utils/nutrition';
 import {
   loadAISettings,
   loadFavorites,
   loadLogs,
   loadProfile,
+  loadVitamins,
   loadWater,
   loadWeights,
   loadWorkouts,
@@ -35,6 +38,7 @@ import {
   saveFavorites,
   saveLogs,
   saveProfile,
+  saveVitamins,
   saveWater,
   saveWeights,
   saveWorkouts,
@@ -58,6 +62,7 @@ export default function App() {
   const [workouts, setWorkouts] = useState<WorkoutEntry[]>(() => loadWorkouts());
   const [weights, setWeights] = useState<WeightEntry[]>(() => loadWeights());
   const [water, setWater] = useState<WaterMap>(() => loadWater());
+  const [vitamins, setVitamins] = useState<VitaminMap>(() => loadVitamins());
   const [favorites, setFavorites] = useState<FavoriteFoodItem[]>(() => loadFavorites());
   const [aiSettings, setAiSettings] = useState<AISettings>(() => loadAISettings());
 
@@ -174,6 +179,37 @@ export default function App() {
     setLogs(updated);
     saveLogs(updated);
     showToast(`已更新「${updatedEntry.name}」（${updatedEntry.calories} kcal）`);
+  };
+
+  const handleQuickChangeMealType = (id: string, nextMealType: MealType) => {
+    const target = logs.find((l) => l.id === id);
+    if (!target || target.mealType === nextMealType) return;
+    const updated = logs.map((l) =>
+      l.id === id ? { ...l, mealType: nextMealType } : l
+    );
+    setLogs(updated);
+    saveLogs(updated);
+    showToast(`已将「${target.name}」移到${MEAL_CONFIG[nextMealType].label}`);
+  };
+
+  const handleQuickReAddFood = (entry: FoodLogEntry, targetMealType: MealType) => {
+    handleAddEntries([
+      {
+        ...entry,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: selectedDate,
+        mealType: targetMealType,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  };
+
+  const handleToggleVitamin = () => {
+    const nextVal = !vitamins[selectedDate];
+    const next = { ...vitamins, [selectedDate]: nextVal };
+    setVitamins(next);
+    saveVitamins(next);
+    showToast(nextVal ? '💊 已打卡今日吃维生素！' : '已取消今日维生素打卡');
   };
 
   const handleCopyYesterdayLogs = () => {
@@ -296,6 +332,7 @@ export default function App() {
       workouts,
       weights,
       water,
+      vitamins,
       favorites,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -333,6 +370,10 @@ export default function App() {
       if (parsed.water && typeof parsed.water === 'object') {
         setWater(parsed.water);
         saveWater(parsed.water);
+      }
+      if (parsed.vitamins && typeof parsed.vitamins === 'object') {
+        setVitamins(parsed.vitamins);
+        saveVitamins(parsed.vitamins);
       }
       if (Array.isArray(parsed.favorites)) {
         setFavorites(parsed.favorites);
@@ -391,9 +432,12 @@ export default function App() {
             allLogs={logs}
             dayWorkouts={selectedDayWorkouts}
             waterMl={water[selectedDate] || 0}
+            tookVitamin={Boolean(vitamins[selectedDate])}
             favorites={favorites}
             onDeleteLog={handleDeleteLog}
             onEditLog={(entry) => setEditingEntry(entry)}
+            onQuickChangeMealType={handleQuickChangeMealType}
+            onQuickReAddFood={handleQuickReAddFood}
             onToggleFavoriteFromLog={handleToggleFavoriteFromLog}
             onCopyYesterdayLogs={handleCopyYesterdayLogs}
             onOpenPhotoModal={(meal) => setPhotoModalMeal(meal ?? null)}
@@ -403,6 +447,7 @@ export default function App() {
             onToggleIncludeExercise={handleToggleIncludeExercise}
             onAdjustWater={handleAdjustWater}
             onSetWater={handleSetWater}
+            onToggleVitamin={handleToggleVitamin}
             onGoToProfile={() => setActiveTab('profile')}
           />
         )}
@@ -415,6 +460,7 @@ export default function App() {
             workouts={workouts}
             weights={weights}
             water={water}
+            vitamins={vitamins}
             selectedDate={selectedDate}
             onSelectDateAndGoToday={(d) => {
               setSelectedDate(d);
@@ -515,6 +561,7 @@ export default function App() {
           selectedDate={selectedDate}
           todayCalories={selectedDayCalories}
           targetCalories={effectiveTargetCalories}
+          allLogs={logs}
           onClose={() => setSearchModalMeal(undefined)}
           onAddEntries={handleAddEntries}
         />

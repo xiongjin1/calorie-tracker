@@ -9,8 +9,10 @@ import {
   Droplets,
   Dumbbell,
   Flame,
+  History,
   Minus,
   Pencil,
+  Pill,
   Plus,
   Search,
   Sparkles,
@@ -30,6 +32,7 @@ import {
   getDateOffsetStr,
   getTodayDateStr,
   GOAL_CONFIG,
+  guessMealTypeByTime,
   MEAL_CONFIG,
 } from '../utils/nutrition';
 import { CalorieRing } from './CalorieRing';
@@ -43,9 +46,12 @@ interface TodayViewProps {
   allLogs: FoodLogEntry[];
   dayWorkouts: WorkoutEntry[];
   waterMl: number;
+  tookVitamin: boolean;
   favorites: FavoriteFoodItem[];
   onDeleteLog: (id: string) => void;
   onEditLog: (entry: FoodLogEntry) => void;
+  onQuickChangeMealType: (id: string, mealType: MealType) => void;
+  onQuickReAddFood: (entry: FoodLogEntry, mealType: MealType) => void;
   onToggleFavoriteFromLog: (entry: FoodLogEntry) => void;
   onCopyYesterdayLogs: () => void;
   onOpenPhotoModal: (mealType?: MealType) => void;
@@ -55,6 +61,7 @@ interface TodayViewProps {
   onToggleIncludeExercise: () => void;
   onAdjustWater: (deltaMl: number) => void;
   onSetWater: (totalMl: number) => void;
+  onToggleVitamin: () => void;
   onGoToProfile: () => void;
 }
 
@@ -68,9 +75,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
   allLogs,
   dayWorkouts,
   waterMl,
+  tookVitamin,
   favorites,
   onDeleteLog,
   onEditLog,
+  onQuickChangeMealType,
+  onQuickReAddFood,
   onToggleFavoriteFromLog,
   onCopyYesterdayLogs,
   onOpenPhotoModal,
@@ -80,10 +90,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onToggleIncludeExercise,
   onAdjustWater,
   onSetWater,
+  onToggleVitamin,
   onGoToProfile,
 }) => {
   const [showCustomWater, setShowCustomWater] = useState(false);
   const [customWaterInput, setCustomWaterInput] = useState('');
+  const [quickAddMeal, setQuickAddMeal] = useState<MealType>(() => guessMealTypeByTime());
   const todayStr = getTodayDateStr();
   const isToday = selectedDate === todayStr;
 
@@ -97,6 +109,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
     () => allLogs.some((l) => l.date === yesterdayStr),
     [allLogs, yesterdayStr]
   );
+
+  // Deduplicated history of previously eaten foods (most recent first) for 1-tap re-add
+  const recentFoods = useMemo(() => {
+    const seen = new Map<string, { entry: FoodLogEntry; count: number }>();
+    for (const item of allLogs) {
+      const key = `${item.name.trim()}|${item.grams}|${item.calories}`;
+      const existing = seen.get(key);
+      if (!existing) {
+        seen.set(key, { entry: item, count: 1 });
+      } else {
+        existing.count += 1;
+      }
+    }
+    return Array.from(seen.values()).slice(0, 12);
+  }, [allLogs]);
 
   const totals = useMemo(() => {
     return dayLogs.reduce(
@@ -566,6 +593,33 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </div>
 
+      {/* Daily Vitamin Check-in Card */}
+      <div className="card" style={{ padding: '13px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <span className={`icon-badge ${tookVitamin ? 'emerald' : 'amber'}`}>
+              <Pill size={15} />
+            </span>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
+                今日是否吃维生素？
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 1 }}>
+                {tookVitamin ? '今日已完成维生素打卡' : '减脂/训练期记得补充复合维生素'}
+              </div>
+            </div>
+          </div>
+
+          <button
+            className={`btn ${tookVitamin ? 'btn-primary' : 'btn-secondary'}`}
+            style={{ padding: '8px 14px', fontSize: 13, borderRadius: 999, whiteSpace: 'nowrap' }}
+            onClick={onToggleVitamin}
+          >
+            {tookVitamin ? '✓ 已吃' : '未吃 · 打卡'}
+          </button>
+        </div>
+      </div>
+
       {/* Quick actions */}
       <div className="quick-actions">
         <button className="btn btn-primary" onClick={() => onOpenPhotoModal()}>
@@ -577,6 +631,88 @@ export const TodayView: React.FC<TodayViewProps> = ({
           搜食物记录
         </button>
       </div>
+
+      {/* Previously Eaten 1-Tap Quick Re-Add Strip (免重复识图) */}
+      {recentFoods.length > 0 && (
+        <div className="card" style={{ padding: '13px 14px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 8,
+            }}
+          >
+            <div className="card-title" style={{ fontSize: 14 }}>
+              <History size={15} color="#10B981" />
+              吃过的食物 · 一键再吃
+            </div>
+            <select
+              aria-label="一键添加目标餐次"
+              value={quickAddMeal}
+              onChange={(e) => setQuickAddMeal(e.target.value as MealType)}
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                padding: '3px 8px',
+                borderRadius: 999,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-soft)',
+                color: 'var(--primary-dark)',
+                outline: 'none',
+              }}
+            >
+              {MEAL_ORDER.map((m) => (
+                <option key={m} value={m}>
+                  加到{MEAL_CONFIG[m].label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="chip-row" style={{ gap: 8 }}>
+            {recentFoods.map(({ entry }) => (
+              <button
+                key={`${entry.name}-${entry.grams}-${entry.calories}`}
+                onClick={() => onQuickReAddFood(entry, quickAddMeal)}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: 2,
+                  padding: '8px 11px',
+                  borderRadius: 12,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-soft)',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  minWidth: 112,
+                  maxWidth: 156,
+                  textAlign: 'left',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--text)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    width: '100%',
+                  }}
+                >
+                  + {entry.name}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  {entry.grams}g · <strong style={{ color: 'var(--primary-dark)' }}>{entry.calories}</strong> kcal
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Copy yesterday shortcut when yesterday has logs */}
       {yesterdayHasLogs && dayLogs.length === 0 && (
@@ -652,9 +788,36 @@ export const TodayView: React.FC<TodayViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="food-meta">
-                          {entry.grams}g · 蛋白 {entry.protein}g · 碳水 {entry.carbs}g · 脂{' '}
-                          {entry.fat}g
+                        <div className="food-meta" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <select
+                            aria-label={`修改 ${entry.name} 的餐次`}
+                            value={entry.mealType}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              onQuickChangeMealType(entry.id, e.target.value as MealType);
+                            }}
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: 6,
+                              border: '1px solid var(--border)',
+                              background: '#fff',
+                              color: 'var(--primary-dark)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {MEAL_ORDER.map((m) => (
+                              <option key={m} value={m}>
+                                {MEAL_CONFIG[m].label}
+                              </option>
+                            ))}
+                          </select>
+                          <span>
+                            {entry.grams}g · 蛋白 {entry.protein}g · 碳水 {entry.carbs}g · 脂{' '}
+                            {entry.fat}g
+                          </span>
                         </div>
                       </div>
                       <div

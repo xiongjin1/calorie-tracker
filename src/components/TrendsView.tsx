@@ -12,6 +12,7 @@ import type {
   FoodLogEntry,
   NutritionTargets,
   UserProfile,
+  VitaminMap,
   WaterMap,
   WeightEntry,
   WorkoutEntry,
@@ -25,6 +26,7 @@ interface TrendsViewProps {
   workouts: WorkoutEntry[];
   weights: WeightEntry[];
   water: WaterMap;
+  vitamins: VitaminMap;
   selectedDate: string;
   onSelectDateAndGoToday: (date: string) => void;
   onLogWeight: (weightKg: number, date: string) => void;
@@ -38,6 +40,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
   workouts,
   weights,
   water,
+  vitamins,
   selectedDate,
   onSelectDateAndGoToday,
   onLogWeight,
@@ -111,6 +114,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
     }).length;
     const workoutDays = days.filter((d) => d.burned > 0).length;
     const totalBurned = days.reduce((s, d) => s + d.burned, 0);
+    const vitaminDays = days.filter((d) => Boolean(vitamins[d.date])).length;
 
     return {
       days,
@@ -121,8 +125,9 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
       overDays,
       workoutDays,
       totalBurned,
+      vitaminDays,
     };
-  }, [logs, workouts, water, todayStr, targets.calories, targets.protein, profile.includeExerciseInBudget]);
+  }, [logs, workouts, water, vitamins, todayStr, targets.calories, targets.protein, profile.includeExerciseInBudget]);
 
   // Weight SVG line chart calculation
   const chartSvg = useMemo(() => {
@@ -408,15 +413,19 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             borderRadius: 12,
             padding: '10px 12px',
             marginBottom: 14,
-            fontSize: 13,
+            fontSize: 12.5,
             color: '#1E40AF',
+            gap: 8,
+            flexWrap: 'wrap',
           }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-            <Dumbbell size={16} />
-            本周锻炼打卡 {weekStats.workoutDays} 天
+          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
+            <Dumbbell size={15} />
+            锻炼 {weekStats.workoutDays} 天（消耗 {weekStats.totalBurned} kcal）
           </span>
-          <span style={{ fontWeight: 800 }}>累计消耗 {weekStats.totalBurned} kcal</span>
+          <span style={{ fontWeight: 800, color: '#059669' }}>
+            💊 维生素 {weekStats.vitaminDays}/7 天
+          </span>
         </div>
 
         {/* 7-day calorie bar chart */}
