@@ -260,23 +260,33 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </div>
 
-      {/* Overeating / status alert banner */}
-      <div className={`status-banner ${statusType}`} role="status">
-        {statusType === 'danger' ? (
-          <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 1 }} />
-        ) : statusType === 'warn' ? (
-          <Flame size={20} style={{ flexShrink: 0, marginTop: 1 }} />
-        ) : (
-          <CheckCircle2 size={20} style={{ flexShrink: 0, marginTop: 1 }} />
-        )}
-        <div>
-          <div className="status-banner-title">{statusTitle}</div>
-          <div>{statusDesc}</div>
+      {/* Only show prominent alert banner when approaching limit or overeating */}
+      {statusType !== 'good' && (
+        <div className={`status-banner ${statusType}`} role="status">
+          {statusType === 'danger' ? (
+            <AlertTriangle size={19} style={{ flexShrink: 0, marginTop: 1 }} />
+          ) : (
+            <Flame size={19} style={{ flexShrink: 0, marginTop: 1 }} />
+          )}
+          <div>
+            <div className="status-banner-title">{statusTitle}</div>
+            <div>{statusDesc}</div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Hero calorie & macro card */}
-      <div className="card">
+      <div className="card hero-card">
+        {statusType === 'good' && (
+          <div className="hero-status-pill">
+            <CheckCircle2 size={14} />
+            <span>
+              {totals.calories === 0
+                ? `${goalMeta.label}计划 · 目标 ${effectiveTargetCalories} kcal · 蛋白 ${targets.protein}g`
+                : `状态良好 · 距上限还剩 ${Math.abs(diff)} kcal`}
+            </span>
+          </div>
+        )}
         <div className="hero-grid">
           <CalorieRing consumed={totals.calories} target={effectiveTargetCalories} />
           <div className="hero-stats">
@@ -328,7 +338,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </div>
             <div className="macro-tip">
               {proteinRemaining <= 0
-                ? '🎉 今日蛋白质已达标！抗分解保肌与饱腹感满满。'
+                ? '今日蛋白质已达标，肌肉修复与饱腹感充足'
                 : `还差 ${proteinRemaining}g 蛋白（约 ${Math.max(1, Math.round(proteinRemaining / 24))} 块100g鸡胸肉 或 ${Math.max(1, Math.round(proteinRemaining / 7))} 个鸡蛋）`}
             </div>
           </div>
@@ -405,14 +415,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
               }
             }}
           >
-            🛋️ 今日未锻炼
+            今日休息
           </button>
           <button
             className={`segment-btn ${workedOut ? 'active' : ''}`}
             style={{ fontSize: 13, padding: '9px 8px' }}
             onClick={onOpenWorkoutModal}
           >
-            🏋️ {workedOut ? '再记一项锻炼' : '今天有锻炼 +'}
+            {workedOut ? '+ 再记一项锻炼' : '+ 记录今日锻炼'}
           </button>
         </div>
 
