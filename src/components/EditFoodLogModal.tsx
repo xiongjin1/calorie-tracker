@@ -107,7 +107,7 @@ export const EditFoodLogModal: React.FC<EditFoodLogModalProps> = ({
                   className={`chip ${mealType === m ? 'active' : ''}`}
                   onClick={() => setMealType(m)}
                 >
-                  {MEAL_CONFIG[m].label}
+                  {MEAL_CONFIG[m].emoji} {MEAL_CONFIG[m].label}
                 </button>
               ))}
             </div>

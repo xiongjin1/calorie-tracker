@@ -7,6 +7,7 @@ import {
   MessageSquareText,
   Plus,
   Settings,
+  Sparkles,
   Target,
   Trash2,
   Users,
@@ -460,9 +461,9 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
     <div className="modal-backdrop" onClick={handleCloseSafe}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3 className="modal-title">AI 识别与估算</h3>
+          <h3 className="modal-title">✨ AI 智能算热量</h3>
           <button className="icon-btn" onClick={handleCloseSafe} aria-label="关闭">
-            <X size={18} strokeWidth={1.5} />
+            <X size={20} />
           </button>
         </div>
 
@@ -487,6 +488,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
           <div className="segment-group">
             <button
               className={`segment-btn ${mode === 'photo' ? 'active' : ''}`}
+              style={{ fontSize: 13 }}
               onClick={() => {
                 if (mode !== 'photo') {
                   setMode('photo');
@@ -497,10 +499,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 }
               }}
             >
-              拍照识图
+              📸 拍照识图
             </button>
             <button
               className={`segment-btn ${mode === 'text' ? 'active' : ''}`}
+              style={{ fontSize: 13 }}
               onClick={() => {
                 if (mode !== 'text') {
                   setMode('text');
@@ -511,20 +514,20 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 }
               }}
             >
-              文字描述
+              ✍️ 文字描述 (DeepSeek)
             </button>
           </div>
 
-          {/* Solo vs Multi-person Dining Selector */}
+          {/* Solo vs Multi-person Dining Selector — placed prominently near top */}
           <div
             style={{
-              background: 'var(--surface-soft)',
-              border: '1px solid var(--border)',
+              background: 'var(--primary-soft)',
+              border: '1px solid #A7F3D0',
               borderRadius: 12,
-              padding: 12,
+              padding: '10px 12px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 8,
+              gap: 7,
             }}
           >
             <div
@@ -533,16 +536,16 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 fontSize: 12,
-                fontWeight: 500,
-                color: 'var(--text)',
+                fontWeight: 700,
+                color: '#065F46',
               }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Users size={15} strokeWidth={1.5} color="var(--text-secondary)" />
-                用餐人数
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Users size={14} color="#059669" />
+                这顿几个人吃？（聚餐拍整桌必选）
               </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                {dinersCount === 1 ? '自己吃' : `${dinersCount}人分摊`}
+              <span style={{ fontSize: 11, color: '#047857' }}>
+                {dinersCount === 1 ? '自己吃' : `${dinersCount}人分着吃`}
               </span>
             </div>
             <div className="chip-row">
@@ -550,6 +553,11 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 <button
                   key={n}
                   className={`chip ${dinersCount === n ? 'active' : ''}`}
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: 12,
+                    background: dinersCount === n ? 'var(--primary)' : '#fff',
+                  }}
                   onClick={() => handleSelectDiners(n)}
                 >
                   {n === 1 ? '自己吃' : `${n}人聚餐`}
@@ -566,7 +574,7 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                 className={`chip ${mealType === m ? 'active' : ''}`}
                 onClick={() => setMealType(m)}
               >
-                {MEAL_CONFIG[m].label}
+                {MEAL_CONFIG[m].emoji} {MEAL_CONFIG[m].label}
               </button>
             ))}
           </div>
@@ -689,9 +697,14 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                   </button>
                   <button
                     className="photo-trigger"
+                    style={{
+                      background: 'var(--blue-soft)',
+                      color: '#1D4ED8',
+                      borderColor: '#93C5FD',
+                    }}
                     onClick={() => albumInputRef.current?.click()}
                   >
-                    <ImagePlus size={24} strokeWidth={1.5} color="var(--text-secondary)" />
+                    <ImagePlus size={28} />
                     <span>从相册选图</span>
                   </button>
                 </div>
@@ -789,10 +802,10 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
                   <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                     <button
                       className="chip"
-                      style={{ background: 'var(--surface)', color: 'var(--danger-text)', borderColor: 'rgba(201, 74, 56, 0.25)' }}
+                      style={{ background: '#fff', color: 'var(--danger-text)', borderColor: '#FCA5A5' }}
                       onClick={() => runImageRecognition(image)}
                     >
-                      重试这张图
+                      🔄 重试这张图
                     </button>
                     <button
                       className="chip"
@@ -815,35 +828,39 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
             <>
               <div
                 style={{
-                  background: 'var(--surface-soft)',
-                  border: '1px solid var(--border)',
+                  background: 'var(--purple-soft)',
+                  border: '1px solid #DDD6FE',
                   borderRadius: 12,
-                  padding: 12,
+                  padding: '10px 12px',
                   fontSize: 12,
-                  color: 'var(--text-secondary)',
-                  lineHeight: 1.6,
+                  color: '#5B21B6',
+                  lineHeight: 1.55,
                 }}
               >
                 <div
                   style={{
-                    fontWeight: 500,
-                    marginBottom: 4,
-                    color: 'var(--text)',
+                    fontWeight: 700,
+                    marginBottom: 3,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
                   }}
                 >
-                  {result.providerLabel}
+                  <Sparkles size={14} />
+                  <span>{result.providerLabel}</span>
                 </div>
                 <div>{result.summary}</div>
                 {result.diningAdvice && (
                   <div
                     style={{
-                      marginTop: 8,
-                      paddingTop: 8,
-                      borderTop: '1px solid var(--divider-soft)',
-                      color: 'var(--text)',
+                      marginTop: 6,
+                      paddingTop: 6,
+                      borderTop: '1px dashed #C4B5FD',
+                      color: '#4C1D95',
+                      fontWeight: 600,
                     }}
                   >
-                    进食建议：{result.diningAdvice}
+                    🎯 自己能吃多少建议：{result.diningAdvice}
                   </div>
                 )}
               </div>
@@ -962,16 +979,16 @@ export const PhotoAnalyzerModal: React.FC<PhotoAnalyzerModalProps> = ({
               <div
                 style={{
                   background: 'var(--surface-soft)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 12,
-                  padding: 12,
+                  border: '1px dashed #9FD8C2',
+                  borderRadius: 14,
+                  padding: '11px 12px',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 8,
                 }}
               >
-                <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text)' }}>
-                  漏认了菜或饮品？输入描述继续追加
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#065F46' }}>
+                  ➕ 识图漏了菜或饮品？输入描述继续追加
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input

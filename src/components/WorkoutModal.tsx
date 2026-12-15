@@ -82,7 +82,7 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
                   className={`segment-btn ${selectedType === p.typeId ? 'active' : ''}`}
                   style={{
                     textAlign: 'left',
-                    padding: '10px 12px',
+                    padding: '10px 11px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -90,16 +90,18 @@ export const WorkoutModal: React.FC<WorkoutModalProps> = ({
                   }}
                   onClick={() => handleSelectPreset(p.typeId)}
                 >
-                  <span>{p.name}</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.met} MET</span>
+                  <span>
+                    {p.emoji} {p.name}
+                  </span>
+                  <span style={{ fontSize: 11, opacity: 0.7 }}>{p.met} MET</span>
                 </button>
               ))}
               <button
                 className={`segment-btn ${selectedType === 'custom' ? 'active' : ''}`}
-                style={{ textAlign: 'left', padding: '10px 12px', fontSize: 13 }}
+                style={{ textAlign: 'left', padding: '10px 11px', fontSize: 13 }}
                 onClick={() => setSelectedType('custom')}
               >
-                手表 / 自定义消耗
+                ✏️ 手表/自定义消耗
               </button>
             </div>
           </div>

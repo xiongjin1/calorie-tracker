@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bookmark, Copy, Plus, Star, Trash2, Utensils } from 'lucide-react';
+import { Bookmark, Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { FavoriteFoodItem, FoodLogEntry, MealType } from '../types';
 import { guessMealTypeByTime, MEAL_CONFIG } from '../utils/nutrition';
 
@@ -103,15 +103,15 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
   return (
     <>
       <div className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ marginBottom: 10 }}>
           <h2 className="card-title">
-            <Bookmark size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            常用餐单与复吃
+            <Bookmark size={17} color="#10B981" />
+            常用餐单与一键复吃
           </h2>
         </div>
 
-        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-          选择记入餐次
+        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
+          选择要一键记入的餐次：
         </div>
         <div className="chip-row" style={{ marginBottom: 12 }}>
           {MEALS.map((m) => (
@@ -120,7 +120,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
               className={`chip ${mealType === m ? 'active' : ''}`}
               onClick={() => setMealType(m)}
             >
-              {MEAL_CONFIG[m].label}
+              {MEAL_CONFIG[m].emoji} {MEAL_CONFIG[m].label}
             </button>
           ))}
         </div>
@@ -131,22 +131,19 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
           disabled={!yesterdayHasLogs}
           onClick={onCopyYesterdayLogs}
         >
-          <Copy size={16} strokeWidth={1.5} />
-          {yesterdayHasLogs ? '复制昨日饮食到今天' : '昨日暂无记录可复制'}
+          <Copy size={16} />
+          {yesterdayHasLogs ? '一键复制昨日全部饮食到今天' : '昨日暂无饮食记录可复制'}
         </button>
       </div>
 
       {/* My Favorites */}
       <div className="card">
         <div className="card-header">
-          <h3 className="card-title">
-            <Star size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            我的收藏（{favorites.length}）
-          </h3>
+          <h3 className="card-title">⭐ 我的收藏食物（{favorites.length}）</h3>
         </div>
         {favorites.length === 0 ? (
-          <div className="empty-meal" style={{ background: 'var(--surface-soft)', borderRadius: 10 }}>
-            在今日饮食列表点击星标即可收藏到这里，下次一键复吃
+          <div className="empty-meal" style={{ background: 'var(--surface-soft)', borderRadius: 12 }}>
+            在「今日热量」饮食列表中，点击任意食物右侧的 ⭐ 星标即可收藏到这里，下次一键复吃！
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -159,30 +156,30 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
                   justifyContent: 'space-between',
                   gap: 8,
                   padding: '10px 12px',
-                  borderRadius: 10,
+                  borderRadius: 12,
                   border: '1px solid var(--border)',
                   background: 'var(--surface-soft)',
                 }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 500, fontSize: 14 }}>{fav.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{fav.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                     {fav.grams}g · {fav.calories} kcal · 蛋白 {fav.protein}g
                   </div>
                 </div>
                 <button
                   className="btn btn-primary"
-                  style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+                  style={{ padding: '7px 11px', fontSize: 12 }}
                   onClick={() => handleQuickAddFavorite(fav)}
                 >
-                  <Plus size={14} strokeWidth={1.5} /> 记一笔
+                  <Plus size={14} /> 记一笔
                 </button>
                 <button
                   className="delete-btn"
                   aria-label="取消收藏"
                   onClick={() => onRemoveFavorite(fav.id)}
                 >
-                  <Trash2 size={15} strokeWidth={1.5} />
+                  <Trash2 size={15} />
                 </button>
               </div>
             ))}
@@ -194,17 +191,17 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">
-            <Utensils size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            高蛋白搭配模板
+            <Sparkles size={16} color="#8B5CF6" />
+            推荐高蛋白搭配模板
           </h3>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {CURATED_COMBOS.map((combo, idx) => (
             <div
               key={idx}
               style={{
-                padding: 12,
-                borderRadius: 10,
+                padding: '12px',
+                borderRadius: 14,
                 border: '1px solid var(--border)',
                 background: 'var(--surface-soft)',
                 display: 'flex',
@@ -214,20 +211,20 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontWeight: 500, fontSize: 14 }}>{combo.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--primary)', fontWeight: 500 }}>
+                  <div style={{ fontWeight: 800, fontSize: 14 }}>{combo.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--primary-dark)', fontWeight: 600 }}>
                     {combo.tag}
                   </div>
                 </div>
                 <button
-                  className="btn btn-secondary"
-                  style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+                  className="btn btn-soft"
+                  style={{ padding: '7px 12px', fontSize: 12 }}
                   onClick={() => handleQuickAddCombo(combo)}
                 >
-                  <Plus size={14} strokeWidth={1.5} /> 加入
+                  <Plus size={14} /> 一键加入
                 </button>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 {combo.items.map((it) => `${it.name} ${it.grams}g`).join(' + ')}
               </div>
             </div>

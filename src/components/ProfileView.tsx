@@ -5,14 +5,12 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Cpu,
-  Database,
   Download,
   Eye,
   EyeOff,
   KeyRound,
-  Moon,
   Scale,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -101,7 +99,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     const sec = (res.latencyMs / 1000).toFixed(1);
     setTestResult({
       ok: res.ok,
-      text: res.ok ? `${res.message}（${sec}s）` : res.message,
+      text: res.ok ? `✅ ${res.message}（耗时 ${sec}s）` : `❌ ${res.message}`,
     });
     setTestingAI(false);
   };
@@ -130,11 +128,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Scale size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            身体数据与目标
+            <Scale size={17} color="#10B981" />
+            身体数据与目标公式
           </h2>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            BMI {targets.bmi} · {targets.bmiCategory}
+          <span style={{ fontSize: 12, color: 'var(--primary-dark)', fontWeight: 700 }}>
+            BMI {targets.bmi} ({targets.bmiCategory})
           </span>
         </div>
 
@@ -146,13 +144,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className={`segment-btn ${profile.gender === 'male' ? 'active' : ''}`}
                 onClick={() => patchProfile({ gender: 'male' })}
               >
-                男
+                👨 男生
               </button>
               <button
                 className={`segment-btn ${profile.gender === 'female' ? 'active' : ''}`}
                 onClick={() => patchProfile({ gender: 'female' })}
               >
-                女
+                👩 女生
               </button>
             </div>
           </div>
@@ -226,7 +224,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onClick={() => patchProfile({ goal: g })}
                   >
                     <div className="goal-card-emoji" style={{ display: 'flex', justifyContent: 'center' }}>
-                      <GoalIcon goal={g} size={18} />
+                      <GoalIcon goal={g} size={18} large />
                     </div>
                     <div className="goal-card-label">{meta.label}</div>
                     <div className="goal-card-sub">蛋白 {meta.proteinPerKg}g/kg</div>
@@ -455,17 +453,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Cpu size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            AI 模型配置
+            <Sparkles size={17} color="#8B5CF6" />
+            AI 模型配置（支持 DeepSeek）
           </h2>
           <span
             style={{
-              fontSize: 12,
-              fontWeight: 500,
-              color: aiSettings.apiKey.trim() ? 'var(--primary)' : 'var(--text-muted)',
+              fontSize: 11,
+              fontWeight: 700,
+              padding: '2px 8px',
+              borderRadius: 999,
+              background: aiSettings.apiKey.trim()
+                ? 'var(--primary-soft)'
+                : 'var(--amber-soft)',
+              color: aiSettings.apiKey.trim()
+                ? 'var(--primary-dark)'
+                : 'var(--amber-text)',
             }}
           >
-            {aiSettings.apiKey.trim() ? '已配置' : '未配置 Key'}
+            {aiSettings.apiKey.trim() ? '已开启真实 AI' : '当前演示模式'}
           </span>
         </div>
 
@@ -584,11 +589,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               disabled={testingAI || !aiSettings.apiKey.trim()}
               onClick={handleTestAI}
             >
-              {testingAI ? '测试中...' : '测试连接'}
+              {testingAI ? '测试中...' : '🧪 测试连接'}
             </button>
             <button className="btn btn-soft" onClick={handleSaveHint}>
-              <Check size={16} strokeWidth={1.5} />
-              {savedNotice ? '已保存' : '保存配置'}
+              <Check size={16} />
+              {savedNotice ? '已保存到本地！' : '保存配置'}
             </button>
           </div>
 
@@ -596,10 +601,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div
               style={{
                 fontSize: 12,
-                padding: '8px 12px',
-                borderRadius: 8,
+                padding: '8px 10px',
+                borderRadius: 10,
                 background: testResult.ok ? 'var(--primary-soft)' : 'var(--danger-soft)',
-                color: testResult.ok ? 'var(--primary-dark)' : 'var(--danger-text)',
+                color: testResult.ok ? '#065F46' : 'var(--danger-text)',
                 lineHeight: 1.5,
               }}
             >
@@ -611,20 +616,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Appearance / Dark Mode */}
       <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <Moon size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            外观主题
-          </h2>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            离线缓存已启用
+        <div className="card-header" style={{ marginBottom: 10 }}>
+          <h2 className="card-title">🌙 外观主题与离线缓存</h2>
+          <span style={{ fontSize: 11, color: 'var(--primary-dark)', fontWeight: 700 }}>
+            已启用离线秒开
           </span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
           {THEME_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               className={`segment-btn ${themeMode === opt.value ? 'active' : ''}`}
+              style={{ fontSize: 12, padding: '9px 6px' }}
               onClick={() => onUpdateThemeMode(opt.value)}
             >
               {opt.label}
@@ -635,11 +638,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Data Backup & Restore */}
       <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            <Database size={16} strokeWidth={1.5} color="var(--text-secondary)" />
-            数据备份
-          </h2>
+        <div className="card-header" style={{ marginBottom: 8 }}>
+          <h2 className="card-title">💾 数据备份与手机使用</h2>
         </div>
         <p
           style={{

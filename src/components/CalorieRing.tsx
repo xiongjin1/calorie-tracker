@@ -5,8 +5,6 @@ interface CalorieRingProps {
   target: number;
 }
 
-const TICK_COUNT = 36;
-
 export const CalorieRing: React.FC<CalorieRingProps> = ({ consumed, target }) => {
   const safeTarget = Math.max(1, target);
   const ratio = consumed / safeTarget;
@@ -16,65 +14,27 @@ export const CalorieRing: React.FC<CalorieRingProps> = ({ consumed, target }) =>
   const isNear = !isOver && ratio >= 0.85;
 
   const size = 152;
-  const cx = size / 2;
-  const cy = size / 2;
-  const strokeWidth = 8;
-  const radius = 58;
+  const strokeWidth = 10;
+  const radius = (size - strokeWidth - 4) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clampedProgress);
 
-  const strokeColor = isOver
-    ? 'var(--danger)'
-    : isNear
-      ? 'var(--amber)'
-      : 'var(--primary)';
-
-  // Signature detail: precision kitchen-scale radial ticks around outer rim
-  const ticks = Array.from({ length: TICK_COUNT }, (_, i) => {
-    const angle = (i * 360) / TICK_COUNT - 90;
-    const rad = (angle * Math.PI) / 180;
-    const isMajor = i % 9 === 0;
-    const innerR = 68;
-    const outerR = isMajor ? 74 : 71;
-    const x1 = cx + innerR * Math.cos(rad);
-    const y1 = cy + innerR * Math.sin(rad);
-    const x2 = cx + outerR * Math.cos(rad);
-    const y2 = cy + outerR * Math.sin(rad);
-    return { x1, y1, x2, y2, isMajor, key: i };
-  });
+  const strokeColor = isOver ? '#E5484D' : isNear ? '#E69119' : '#0F9D6E';
 
   return (
     <div className="ring-wrap" aria-label={`已摄入 ${consumed} 千卡，目标 ${target} 千卡`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {/* Calibrated dial ticks */}
-        {ticks.map((t) => (
-          <line
-            key={t.key}
-            x1={t.x1}
-            y1={t.y1}
-            x2={t.x2}
-            y2={t.y2}
-            stroke="var(--text-muted)"
-            strokeOpacity={t.isMajor ? 0.45 : 0.2}
-            strokeWidth={t.isMajor ? 1.4 : 1}
-            strokeLinecap="round"
-          />
-        ))}
-
-        {/* Track */}
         <circle
-          cx={cx}
-          cy={cy}
+          cx={size / 2}
+          cy={size / 2}
           r={radius}
           fill="none"
           stroke="var(--track-bg)"
           strokeWidth={strokeWidth}
         />
-
-        {/* Progress arc */}
         <circle
-          cx={cx}
-          cy={cy}
+          cx={size / 2}
+          cy={size / 2}
           r={radius}
           fill="none"
           stroke={strokeColor}
@@ -82,13 +42,13 @@ export const CalorieRing: React.FC<CalorieRingProps> = ({ consumed, target }) =>
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          transform={`rotate(-90 ${cx} ${cy})`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
           style={{
-            transition: 'stroke-dashoffset 400ms cubic-bezier(0.22, 1, 0.36, 1), stroke 180ms ease',
+            transition: 'stroke-dashoffset 0.5s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.25s ease',
+            filter: `drop-shadow(0 2px 6px ${strokeColor}44)`,
           }}
         />
       </svg>
-
       <div className="ring-center">
         <span className="ring-sub">{isOver ? '已超标' : '还可摄入'}</span>
         <span className="ring-value" style={{ color: isOver ? 'var(--danger)' : 'var(--text)' }}>
