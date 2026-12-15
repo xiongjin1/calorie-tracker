@@ -2,6 +2,9 @@ import type {
   AISettings,
   FavoriteFoodItem,
   FoodLogEntry,
+  SupplementItem,
+  SupplementLogMap,
+  ThemeMode,
   UserProfile,
   VitaminMap,
   WaterMap,
@@ -18,8 +21,17 @@ const KEYS = {
   WEIGHTS: 'caltrack_weights_v1',
   WATER: 'caltrack_water_v1',
   VITAMINS: 'caltrack_vitamins_v1',
+  SUPPLEMENTS: 'caltrack_supplements_v1',
+  SUPPLEMENT_LOGS: 'caltrack_supplement_logs_v1',
+  THEME: 'caltrack_theme_v1',
   FAVORITES: 'caltrack_favorites_v1',
 };
+
+export const DEFAULT_SUPPLEMENTS: SupplementItem[] = [
+  { id: 'sup-multivitamin', name: '复合维生素' },
+  { id: 'sup-fishoil', name: '鱼油 Omega-3' },
+  { id: 'sup-creatine', name: '肌酸' },
+];
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
   provider: 'deepseek',
@@ -139,6 +151,59 @@ export function loadVitamins(): VitaminMap {
 
 export function saveVitamins(vitamins: VitaminMap): void {
   localStorage.setItem(KEYS.VITAMINS, JSON.stringify(vitamins));
+}
+
+export function loadSupplements(): SupplementItem[] {
+  try {
+    const raw = localStorage.getItem(KEYS.SUPPLEMENTS);
+    if (!raw) return DEFAULT_SUPPLEMENTS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SUPPLEMENTS;
+  } catch {
+    return DEFAULT_SUPPLEMENTS;
+  }
+}
+
+export function saveSupplements(items: SupplementItem[]): void {
+  localStorage.setItem(KEYS.SUPPLEMENTS, JSON.stringify(items));
+}
+
+export function loadSupplementLogs(): SupplementLogMap {
+  try {
+    const raw = localStorage.getItem(KEYS.SUPPLEMENT_LOGS);
+    const parsed: SupplementLogMap = raw ? JSON.parse(raw) : {};
+    // Auto-migrate legacy single vitamin flags so zero history is lost
+    const legacy = loadVitamins();
+    for (const [date, taken] of Object.entries(legacy)) {
+      if (taken) {
+        const list = Array.isArray(parsed[date]) ? parsed[date] : [];
+        if (!list.includes('sup-multivitamin')) {
+          parsed[date] = ['sup-multivitamin', ...list];
+        }
+      }
+    }
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSupplementLogs(logs: SupplementLogMap): void {
+  localStorage.setItem(KEYS.SUPPLEMENT_LOGS, JSON.stringify(logs));
+}
+
+export function loadThemeMode(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(KEYS.THEME);
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+    return 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function saveThemeMode(mode: ThemeMode): void {
+  localStorage.setItem(KEYS.THEME, mode);
 }
 
 export function loadFavorites(): FavoriteFoodItem[] {

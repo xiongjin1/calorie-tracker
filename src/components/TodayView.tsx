@@ -11,19 +11,23 @@ import {
   Flame,
   History,
   Minus,
+  Moon,
   Pencil,
   Pill,
   Plus,
   Search,
   Sparkles,
   Star,
+  Sun,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   FavoriteFoodItem,
   FoodLogEntry,
   MealType,
   NutritionTargets,
+  SupplementItem,
   UserProfile,
   WorkoutEntry,
 } from '../types';
@@ -46,7 +50,9 @@ interface TodayViewProps {
   allLogs: FoodLogEntry[];
   dayWorkouts: WorkoutEntry[];
   waterMl: number;
-  tookVitamin: boolean;
+  supplements: SupplementItem[];
+  checkedSupplementIds: string[];
+  isDarkTheme: boolean;
   favorites: FavoriteFoodItem[];
   onDeleteLog: (id: string) => void;
   onEditLog: (entry: FoodLogEntry) => void;
@@ -61,7 +67,10 @@ interface TodayViewProps {
   onToggleIncludeExercise: () => void;
   onAdjustWater: (deltaMl: number) => void;
   onSetWater: (totalMl: number) => void;
-  onToggleVitamin: () => void;
+  onToggleSupplement: (supplementId: string) => void;
+  onAddSupplement: (name: string) => void;
+  onRemoveSupplement: (supplementId: string) => void;
+  onToggleDarkTheme: () => void;
   onGoToProfile: () => void;
 }
 
@@ -75,7 +84,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
   allLogs,
   dayWorkouts,
   waterMl,
-  tookVitamin,
+  supplements,
+  checkedSupplementIds,
+  isDarkTheme,
   favorites,
   onDeleteLog,
   onEditLog,
@@ -90,11 +101,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onToggleIncludeExercise,
   onAdjustWater,
   onSetWater,
-  onToggleVitamin,
+  onToggleSupplement,
+  onAddSupplement,
+  onRemoveSupplement,
+  onToggleDarkTheme,
   onGoToProfile,
 }) => {
   const [showCustomWater, setShowCustomWater] = useState(false);
   const [customWaterInput, setCustomWaterInput] = useState('');
+  const [showManageSupps, setShowManageSupps] = useState(false);
+  const [newSuppName, setNewSuppName] = useState('');
   const [quickAddMeal, setQuickAddMeal] = useState<MealType>(() => guessMealTypeByTime());
   const todayStr = getTodayDateStr();
   const isToday = selectedDate === todayStr;
@@ -224,13 +240,24 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </button>
         </div>
 
-        <button className="goal-pill" onClick={onGoToProfile}>
-          <GoalIcon goal={profile.goal} size={13} />
-          <span>{goalMeta.label}</span>
-          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-            · {profile.weightKg}kg
-          </span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            className="goal-pill"
+            style={{ padding: '6px 9px' }}
+            aria-label={isDarkTheme ? '切换浅色模式' : '切换深色模式'}
+            title={isDarkTheme ? '切换浅色模式' : '切换深色模式'}
+            onClick={onToggleDarkTheme}
+          >
+            {isDarkTheme ? <Sun size={15} color="#F59E0B" /> : <Moon size={15} color="#6366F1" />}
+          </button>
+          <button className="goal-pill" onClick={onGoToProfile}>
+            <GoalIcon goal={profile.goal} size={13} />
+            <span>{goalMeta.label}</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+              · {profile.weightKg}kg
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Overeating / status alert banner */}
@@ -593,31 +620,102 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </div>
 
-      {/* Daily Vitamin Check-in Card */}
+      {/* Customizable Daily Supplements Check-in Card */}
       <div className="card" style={{ padding: '13px 16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <span className={`icon-badge ${tookVitamin ? 'emerald' : 'amber'}`}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span
+              className={`icon-badge ${checkedSupplementIds.length > 0 ? 'emerald' : 'amber'}`}
+            >
               <Pill size={15} />
             </span>
             <div>
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
-                今日是否吃维生素？
+                今日补剂打卡
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 1 }}>
-                {tookVitamin ? '今日已完成维生素打卡' : '减脂/训练期记得补充复合维生素'}
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                已打卡 {checkedSupplementIds.length} / {supplements.length} 项
               </div>
             </div>
           </div>
 
           <button
-            className={`btn ${tookVitamin ? 'btn-primary' : 'btn-secondary'}`}
-            style={{ padding: '8px 14px', fontSize: 13, borderRadius: 999, whiteSpace: 'nowrap' }}
-            onClick={onToggleVitamin}
+            className={`chip ${showManageSupps ? 'active' : ''}`}
+            style={{ padding: '4px 10px', fontSize: 11 }}
+            onClick={() => setShowManageSupps((v) => !v)}
           >
-            {tookVitamin ? '✓ 已吃' : '未吃 · 打卡'}
+            {showManageSupps ? '完成' : '+ 自定义补剂'}
           </button>
         </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+          {supplements.map((item) => {
+            const checked = checkedSupplementIds.includes(item.id);
+            return (
+              <div
+                key={item.id}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                <button
+                  className={`chip ${checked ? 'active' : ''}`}
+                  style={{ padding: '6px 12px', fontSize: 12 }}
+                  onClick={() => onToggleSupplement(item.id)}
+                >
+                  {checked ? `✓ ${item.name}` : item.name}
+                </button>
+                {showManageSupps && supplements.length > 1 && (
+                  <button
+                    className="icon-btn"
+                    style={{ width: 22, height: 22, color: 'var(--danger)' }}
+                    aria-label={`删除补剂 ${item.name}`}
+                    onClick={() => onRemoveSupplement(item.id)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {showManageSupps && (
+          <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+            <input
+              className="input"
+              style={{ flex: 1, padding: '7px 10px', fontSize: 13 }}
+              placeholder="新增常吃补剂，如：维D3 / 益生菌 / 钙片..."
+              value={newSuppName}
+              onChange={(e) => setNewSuppName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newSuppName.trim()) {
+                  onAddSupplement(newSuppName.trim());
+                  setNewSuppName('');
+                }
+              }}
+            />
+            <button
+              className="btn btn-primary"
+              style={{ padding: '7px 12px', fontSize: 12 }}
+              disabled={!newSuppName.trim()}
+              onClick={() => {
+                if (newSuppName.trim()) {
+                  onAddSupplement(newSuppName.trim());
+                  setNewSuppName('');
+                }
+              }}
+            >
+              添加
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Quick actions */}

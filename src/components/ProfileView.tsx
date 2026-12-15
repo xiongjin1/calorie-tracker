@@ -18,11 +18,13 @@ import type {
   ActivityLevel,
   AIProvider,
   AISettings,
+  CutPace,
   FitnessGoal,
   NutritionTargets,
+  ThemeMode,
   UserProfile,
 } from '../types';
-import { ACTIVITY_CONFIG, GOAL_CONFIG } from '../utils/nutrition';
+import { ACTIVITY_CONFIG, CUT_PACE_CONFIG, GOAL_CONFIG } from '../utils/nutrition';
 import { PROVIDER_PRESETS, testAIConnection } from '../services/visionApi';
 import { GoalIcon } from './Icons';
 
@@ -30,14 +32,22 @@ interface ProfileViewProps {
   profile: UserProfile;
   targets: NutritionTargets;
   aiSettings: AISettings;
+  themeMode: ThemeMode;
   onUpdateProfile: (profile: UserProfile) => void;
   onUpdateAISettings: (settings: AISettings) => void;
+  onUpdateThemeMode: (mode: ThemeMode) => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onClearTodayLogs: () => void;
 }
 
 const GOALS: FitnessGoal[] = ['cut', 'maintain', 'bulk'];
+const CUT_PACES: CutPace[] = ['gentle', 'standard', 'aggressive'];
+const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色护眼' },
+  { value: 'dark', label: '深色夜间' },
+];
 const ACTIVITIES: ActivityLevel[] = ['sedentary', 'light', 'moderate', 'active'];
 const PROVIDERS: AIProvider[] = [
   'deepseek',
@@ -51,8 +61,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   targets,
   aiSettings,
+  themeMode,
   onUpdateProfile,
   onUpdateAISettings,
+  onUpdateThemeMode,
   onExportBackup,
   onImportBackup,
   onClearTodayLogs,
@@ -219,6 +231,98 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {profile.goal === 'cut' && (
+            <div className="field">
+              <label>减脂速率（调整每日热量缺口）</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                {CUT_PACES.map((p) => {
+                  const active = (profile.cutPace || 'standard') === p;
+                  return (
+                    <button
+                      key={p}
+                      className={`segment-btn ${active ? 'active' : ''}`}
+                      style={{ fontSize: 12, padding: '8px 6px' }}
+                      onClick={() => patchProfile({ cutPace: p })}
+                    >
+                      {CUT_PACE_CONFIG[p].label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                {CUT_PACE_CONFIG[profile.cutPace || 'standard'].desc}
+              </span>
+            </div>
+          )}
+
+          {/* Optional manual override for daily calories & protein */}
+          <div
+            style={{
+              background: 'var(--surface-soft)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)' }}>
+                手动微调目标（留空则按科学公式自动计算）
+              </span>
+              {(profile.customCalories || profile.customProtein) && (
+                <button
+                  style={{
+                    border: 'none',
+                    background: 'none',
+                    color: 'var(--primary-dark)',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() =>
+                    patchProfile({ customCalories: undefined, customProtein: undefined })
+                  }
+                >
+                  恢复公式计算
+                </button>
+              )}
+            </div>
+            <div className="form-grid-2">
+              <div className="field">
+                <label>自定义热量 (kcal)</label>
+                <input
+                  type="number"
+                  className="input"
+                  style={{ background: 'var(--surface)' }}
+                  placeholder={`自动: ${targets.calories}`}
+                  value={profile.customCalories || ''}
+                  onChange={(e) =>
+                    patchProfile({
+                      customCalories: e.target.value ? Number(e.target.value) : undefined,
+                    })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>自定义蛋白 (g)</label>
+                <input
+                  type="number"
+                  className="input"
+                  style={{ background: 'var(--surface)' }}
+                  placeholder={`自动: ${targets.protein}`}
+                  value={profile.customProtein || ''}
+                  onChange={(e) =>
+                    patchProfile({
+                      customProtein: e.target.value ? Number(e.target.value) : undefined,
+                    })
+                  }
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -507,6 +611,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               {testResult.text}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Appearance / Dark Mode */}
+      <div className="card">
+        <div className="card-header" style={{ marginBottom: 10 }}>
+          <h2 className="card-title">🌙 外观主题与离线缓存</h2>
+          <span style={{ fontSize: 11, color: 'var(--primary-dark)', fontWeight: 700 }}>
+            已启用离线秒开
+          </span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+          {THEME_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              className={`segment-btn ${themeMode === opt.value ? 'active' : ''}`}
+              style={{ fontSize: 12, padding: '9px 6px' }}
+              onClick={() => onUpdateThemeMode(opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
       </div>
 

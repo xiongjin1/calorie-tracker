@@ -1,11 +1,33 @@
 import type {
   ActivityLevel,
+  CutPace,
   FitnessGoal,
   MealType,
   NutritionTargets,
   UserProfile,
   WorkoutTypeId,
 } from '../types';
+
+export const CUT_PACE_CONFIG: Record<
+  CutPace,
+  { label: string; desc: string; formulaText: string }
+> = {
+  gentle: {
+    label: '温和减脂',
+    desc: '约 -300 kcal/天，不易饿、最保肌',
+    formulaText: 'TDEE - 300 kcal（温和缺口）',
+  },
+  standard: {
+    label: '标准减脂',
+    desc: 'TDEE × 82%，推荐平衡速率',
+    formulaText: 'TDEE × 82%（约 18% 温和缺口）',
+  },
+  aggressive: {
+    label: '积极减脂',
+    desc: '约 -500 kcal/天（含安全下限保护）',
+    formulaText: 'TDEE - 500 kcal（积极缺口，不低于安全下限）',
+  },
+};
 
 export const ACTIVITY_CONFIG: Record<
   ActivityLevel,
@@ -174,18 +196,30 @@ export function calculateNutritionTargets(profile: UserProfile): NutritionTarget
   let minSafeClamped = false;
 
   if (profile.goal === 'cut') {
-    const deficitTarget = Math.round(tdee * 0.82);
+    const pace: CutPace = profile.cutPace || 'standard';
+    const rawTarget =
+      pace === 'gentle'
+        ? tdee - 300
+        : pace === 'aggressive'
+          ? tdee - 500
+          : Math.round(tdee * 0.82);
     const minSafe = Math.max(profile.gender === 'male' ? 1400 : 1200, Math.round(bmr * 0.95));
-    if (deficitTarget < minSafe) {
+    if (rawTarget < minSafe) {
       targetCalories = minSafe;
       minSafeClamped = true;
     } else {
-      targetCalories = deficitTarget;
+      targetCalories = rawTarget;
     }
   } else if (profile.goal === 'bulk') {
     targetCalories = tdee + 300;
   } else {
     targetCalories = tdee;
+  }
+
+  // Optional manual override for calories
+  if (profile.customCalories && profile.customCalories >= 800 && profile.customCalories <= 6000) {
+    targetCalories = Math.round(profile.customCalories);
+    minSafeClamped = false;
   }
 
   const calorieAdjustment = targetCalories - tdee;
@@ -200,7 +234,10 @@ export function calculateNutritionTargets(profile: UserProfile): NutritionTarget
     : weight;
 
   const proteinPerKg = goalMeta.proteinPerKg;
-  const protein = Math.round(proteinReferenceWeight * proteinPerKg);
+  let protein = Math.round(proteinReferenceWeight * proteinPerKg);
+  if (profile.customProtein && profile.customProtein >= 20 && profile.customProtein <= 400) {
+    protein = Math.round(profile.customProtein);
+  }
   const proteinCalories = protein * 4;
 
   // Fat: 25% of calories (minimum 0.6g/kg for hormonal health)

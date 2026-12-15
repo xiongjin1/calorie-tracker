@@ -29,7 +29,7 @@ export const CalorieRing: React.FC<CalorieRingProps> = ({ consumed, target }) =>
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#E7EFEA"
+          stroke="var(--track-bg)"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -48,7 +48,7 @@ export const CalorieRing: React.FC<CalorieRingProps> = ({ consumed, target }) =>
       </svg>
       <div className="ring-center">
         <span className="ring-sub">{isOver ? '已超标' : '还可摄入'}</span>
-        <span className="ring-value" style={{ color: isOver ? '#DC2626' : '#14221B' }}>
+        <span className="ring-value" style={{ color: isOver ? 'var(--danger)' : 'var(--text)' }}>
           {Math.abs(Math.round(remaining))}
         </span>
         <span className="ring-unit">kcal · {Math.round(ratio * 100)}%</span>

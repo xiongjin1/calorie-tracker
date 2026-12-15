@@ -4,6 +4,10 @@ export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active';
 
 export type FitnessGoal = 'cut' | 'maintain' | 'bulk';
 
+export type CutPace = 'gentle' | 'standard' | 'aggressive';
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
 export interface UserProfile {
@@ -14,6 +18,9 @@ export interface UserProfile {
   gender: Gender;
   activityLevel: ActivityLevel;
   goal: FitnessGoal;
+  cutPace?: CutPace;
+  customCalories?: number;
+  customProtein?: number;
   includeExerciseInBudget?: boolean;
   updatedAt: string;
 }
@@ -109,7 +116,16 @@ export interface WaterMap {
 }
 
 export interface VitaminMap {
-  [date: string]: boolean; // whether vitamins were taken on YYYY-MM-DD
+  [date: string]: boolean; // legacy single vitamin flag (auto-migrated)
+}
+
+export interface SupplementItem {
+  id: string;
+  name: string;
+}
+
+export interface SupplementLogMap {
+  [date: string]: string[]; // array of checked SupplementItem IDs on YYYY-MM-DD
 }
 
 export type AIProvider = 'deepseek' | 'gemini' | 'zhipu' | 'qwen' | 'openai-compatible';
@@ -156,5 +172,7 @@ export interface AppBackupPayload {
   weights: WeightEntry[];
   water: WaterMap;
   vitamins?: VitaminMap;
+  supplements?: SupplementItem[];
+  supplementLogs?: SupplementLogMap;
   favorites: FavoriteFoodItem[];
 }

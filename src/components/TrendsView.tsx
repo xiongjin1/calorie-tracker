@@ -11,8 +11,8 @@ import {
 import type {
   FoodLogEntry,
   NutritionTargets,
+  SupplementLogMap,
   UserProfile,
-  VitaminMap,
   WaterMap,
   WeightEntry,
   WorkoutEntry,
@@ -26,7 +26,7 @@ interface TrendsViewProps {
   workouts: WorkoutEntry[];
   weights: WeightEntry[];
   water: WaterMap;
-  vitamins: VitaminMap;
+  supplementLogs: SupplementLogMap;
   selectedDate: string;
   onSelectDateAndGoToday: (date: string) => void;
   onLogWeight: (weightKg: number, date: string) => void;
@@ -40,7 +40,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
   workouts,
   weights,
   water,
-  vitamins,
+  supplementLogs,
   selectedDate,
   onSelectDateAndGoToday,
   onLogWeight,
@@ -114,7 +114,9 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
     }).length;
     const workoutDays = days.filter((d) => d.burned > 0).length;
     const totalBurned = days.reduce((s, d) => s + d.burned, 0);
-    const vitaminDays = days.filter((d) => Boolean(vitamins[d.date])).length;
+    const supplementDays = days.filter(
+      (d) => Array.isArray(supplementLogs[d.date]) && supplementLogs[d.date].length > 0
+    ).length;
 
     return {
       days,
@@ -125,9 +127,9 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
       overDays,
       workoutDays,
       totalBurned,
-      vitaminDays,
+      supplementDays,
     };
-  }, [logs, workouts, water, vitamins, todayStr, targets.calories, targets.protein, profile.includeExerciseInBudget]);
+  }, [logs, workouts, water, supplementLogs, todayStr, targets.calories, targets.protein, profile.includeExerciseInBudget]);
 
   // Weight SVG line chart calculation
   const chartSvg = useMemo(() => {
@@ -424,7 +426,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             锻炼 {weekStats.workoutDays} 天（消耗 {weekStats.totalBurned} kcal）
           </span>
           <span style={{ fontWeight: 800, color: '#059669' }}>
-            💊 维生素 {weekStats.vitaminDays}/7 天
+            💊 补剂打卡 {weekStats.supplementDays}/7 天
           </span>
         </div>
 

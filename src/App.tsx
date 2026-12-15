@@ -12,8 +12,10 @@ import type {
   FavoriteFoodItem,
   FoodLogEntry,
   MealType,
+  SupplementItem,
+  SupplementLogMap,
+  ThemeMode,
   UserProfile,
-  VitaminMap,
   WaterMap,
   WeightEntry,
   WorkoutEntry,
@@ -30,7 +32,9 @@ import {
   loadFavorites,
   loadLogs,
   loadProfile,
-  loadVitamins,
+  loadSupplementLogs,
+  loadSupplements,
+  loadThemeMode,
   loadWater,
   loadWeights,
   loadWorkouts,
@@ -38,7 +42,9 @@ import {
   saveFavorites,
   saveLogs,
   saveProfile,
-  saveVitamins,
+  saveSupplementLogs,
+  saveSupplements,
+  saveThemeMode,
   saveWater,
   saveWeights,
   saveWorkouts,
@@ -62,7 +68,16 @@ export default function App() {
   const [workouts, setWorkouts] = useState<WorkoutEntry[]>(() => loadWorkouts());
   const [weights, setWeights] = useState<WeightEntry[]>(() => loadWeights());
   const [water, setWater] = useState<WaterMap>(() => loadWater());
-  const [vitamins, setVitamins] = useState<VitaminMap>(() => loadVitamins());
+  const [supplements, setSupplements] = useState<SupplementItem[]>(() => loadSupplements());
+  const [supplementLogs, setSupplementLogs] = useState<SupplementLogMap>(() =>
+    loadSupplementLogs()
+  );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
   const [favorites, setFavorites] = useState<FavoriteFoodItem[]>(() => loadFavorites());
   const [aiSettings, setAiSettings] = useState<AISettings>(() => loadAISettings());
 
@@ -77,6 +92,21 @@ export default function App() {
     setToast(msg);
     setLastDeletedEntry(deletedEntry);
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const isDarkTheme =
+    themeMode === 'dark' || (themeMode === 'system' && systemPrefersDark);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = isDarkTheme ? 'dark' : 'light';
+  }, [isDarkTheme]);
 
   useEffect(() => {
     if (!toast) return;
@@ -204,12 +234,52 @@ export default function App() {
     ]);
   };
 
-  const handleToggleVitamin = () => {
-    const nextVal = !vitamins[selectedDate];
-    const next = { ...vitamins, [selectedDate]: nextVal };
-    setVitamins(next);
-    saveVitamins(next);
-    showToast(nextVal ? '💊 已打卡今日吃维生素！' : '已取消今日维生素打卡');
+  const handleToggleSupplement = (supplementId: string) => {
+    const current = supplementLogs[selectedDate] || [];
+    const exists = current.includes(supplementId);
+    const nextList = exists
+      ? current.filter((id) => id !== supplementId)
+      : [...current, supplementId];
+    const next = { ...supplementLogs, [selectedDate]: nextList };
+    setSupplementLogs(next);
+    saveSupplementLogs(next);
+    const item = supplements.find((s) => s.id === supplementId);
+    if (item) {
+      showToast(exists ? `已取消「${item.name}」打卡` : `💊 已打卡「${item.name}」`);
+    }
+  };
+
+  const handleAddSupplement = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (supplements.some((s) => s.name === trimmed)) {
+      showToast(`「${trimmed}」已在补剂列表中`);
+      return;
+    }
+    const next = [
+      ...supplements,
+      { id: `sup-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, name: trimmed },
+    ];
+    setSupplements(next);
+    saveSupplements(next);
+    showToast(`已添加补剂「${trimmed}」`);
+  };
+
+  const handleRemoveSupplement = (supplementId: string) => {
+    if (supplements.length <= 1) return;
+    const next = supplements.filter((s) => s.id !== supplementId);
+    setSupplements(next);
+    saveSupplements(next);
+    showToast('已移除该补剂');
+  };
+
+  const handleUpdateThemeMode = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    saveThemeMode(mode);
+  };
+
+  const handleToggleDarkTheme = () => {
+    handleUpdateThemeMode(isDarkTheme ? 'light' : 'dark');
   };
 
   const handleCopyYesterdayLogs = () => {
@@ -332,7 +402,8 @@ export default function App() {
       workouts,
       weights,
       water,
-      vitamins,
+      supplements,
+      supplementLogs,
       favorites,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -371,9 +442,20 @@ export default function App() {
         setWater(parsed.water);
         saveWater(parsed.water);
       }
-      if (parsed.vitamins && typeof parsed.vitamins === 'object') {
-        setVitamins(parsed.vitamins);
-        saveVitamins(parsed.vitamins);
+      if (Array.isArray(parsed.supplements) && parsed.supplements.length > 0) {
+        setSupplements(parsed.supplements);
+        saveSupplements(parsed.supplements);
+      }
+      if (parsed.supplementLogs && typeof parsed.supplementLogs === 'object') {
+        setSupplementLogs(parsed.supplementLogs);
+        saveSupplementLogs(parsed.supplementLogs);
+      } else if (parsed.vitamins && typeof parsed.vitamins === 'object') {
+        const migrated: SupplementLogMap = {};
+        for (const [d, taken] of Object.entries(parsed.vitamins)) {
+          if (taken) migrated[d] = ['sup-multivitamin'];
+        }
+        setSupplementLogs(migrated);
+        saveSupplementLogs(migrated);
       }
       if (Array.isArray(parsed.favorites)) {
         setFavorites(parsed.favorites);
@@ -432,7 +514,9 @@ export default function App() {
             allLogs={logs}
             dayWorkouts={selectedDayWorkouts}
             waterMl={water[selectedDate] || 0}
-            tookVitamin={Boolean(vitamins[selectedDate])}
+            supplements={supplements}
+            checkedSupplementIds={supplementLogs[selectedDate] || []}
+            isDarkTheme={isDarkTheme}
             favorites={favorites}
             onDeleteLog={handleDeleteLog}
             onEditLog={(entry) => setEditingEntry(entry)}
@@ -447,7 +531,10 @@ export default function App() {
             onToggleIncludeExercise={handleToggleIncludeExercise}
             onAdjustWater={handleAdjustWater}
             onSetWater={handleSetWater}
-            onToggleVitamin={handleToggleVitamin}
+            onToggleSupplement={handleToggleSupplement}
+            onAddSupplement={handleAddSupplement}
+            onRemoveSupplement={handleRemoveSupplement}
+            onToggleDarkTheme={handleToggleDarkTheme}
             onGoToProfile={() => setActiveTab('profile')}
           />
         )}
@@ -460,7 +547,7 @@ export default function App() {
             workouts={workouts}
             weights={weights}
             water={water}
-            vitamins={vitamins}
+            supplementLogs={supplementLogs}
             selectedDate={selectedDate}
             onSelectDateAndGoToday={(d) => {
               setSelectedDate(d);
@@ -487,8 +574,10 @@ export default function App() {
             profile={profile}
             targets={targets}
             aiSettings={aiSettings}
+            themeMode={themeMode}
             onUpdateProfile={handleUpdateProfile}
             onUpdateAISettings={handleUpdateAISettings}
+            onUpdateThemeMode={handleUpdateThemeMode}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onClearTodayLogs={handleClearTodayLogs}
