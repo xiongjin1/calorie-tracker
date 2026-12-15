@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -10,13 +9,11 @@ import {
   Dumbbell,
   Flame,
   History,
-  Minus,
   Moon,
   Pencil,
   Pill,
   Plus,
   Search,
-  Sparkles,
   Star,
   Sun,
   Trash2,
@@ -40,7 +37,7 @@ import {
   MEAL_CONFIG,
 } from '../utils/nutrition';
 import { CalorieRing } from './CalorieRing';
-import { GoalIcon, MacroIcon, MealIcon } from './Icons';
+import { GoalIcon, MacroDot, MealIcon } from './Icons';
 
 interface TodayViewProps {
   selectedDate: string;
@@ -190,28 +187,28 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   // Status banner ("吃超没有"提醒)
   let statusType: 'good' | 'warn' | 'danger' = 'good';
-  let statusTitle = '热量控制得很好';
-  let statusDesc = `距离今日${workedOut && includeExercise ? '（含运动抵扣）' : ''}上限还有 ${Math.abs(diff)} kcal，继续保持均衡饮食。`;
+  let statusTitle = '热量控制平稳';
+  let statusDesc = `距今日${workedOut && includeExercise ? '（含运动抵扣）' : ''}上限还剩 ${Math.abs(diff)} kcal`;
 
   if (totals.calories === 0) {
     statusType = 'good';
-    statusTitle = '今天还没记录饮食';
-    statusDesc = `当前目标为「${goalMeta.label}」，今日预算 ${effectiveTargetCalories} kcal，蛋白质 ${targets.protein}g。点击下方拍照或搜食物即可记录！`;
+    statusTitle = '今日尚未记录饮食';
+    statusDesc = `当前目标为${goalMeta.label}，今日预算 ${effectiveTargetCalories} kcal，蛋白质 ${targets.protein}g`;
   } else if (diff > 0) {
     statusType = 'danger';
-    statusTitle = `吃超啦！已超出今日目标 ${diff} kcal`;
+    statusTitle = `已超出今日目标 ${diff} kcal`;
     const walkMins = Math.max(10, Math.round(diff / 5));
     statusDesc =
       profile.goal === 'bulk'
-        ? `超出增肌计划 ${diff} kcal，注意控制高油高糖食物，避免多余脂肪堆积。`
-        : `建议减少后续碳水/零食摄入，或快走约 ${walkMins} 分钟消耗多余热量。`;
+        ? `超出增肌计划 ${diff} kcal，建议控制高油高糖食物`
+        : `建议减少后续碳水或零食，或快走约 ${walkMins} 分钟消耗多余热量`;
   } else if (ratio >= 0.85) {
     statusType = 'warn';
-    statusTitle = `接近今日上限，仅剩 ${Math.abs(diff)} kcal`;
+    statusTitle = `接近今日上限，剩余 ${Math.abs(diff)} kcal`;
     statusDesc =
       proteinRemaining > 15
-        ? `热量额度不多了，但蛋白质还差 ${proteinRemaining}g，建议选择鸡胸肉、虾仁或蛋白粉补蛋白。`
-        : '快到今日预算啦，晚餐或加餐建议以低卡蔬菜和优质蛋白为主。';
+        ? `热量额度不多，蛋白质还差 ${proteinRemaining}g，建议补充鸡胸肉、虾仁或蛋白粉`
+        : '临近今日预算，晚餐或加餐建议以低卡蔬菜和优质蛋白为主';
   }
 
   const isFavorited = (entry: FoodLogEntry) =>
@@ -240,33 +237,37 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             className="goal-pill"
-            style={{ padding: '6px 9px' }}
+            style={{ padding: '0 8px' }}
             aria-label={isDarkTheme ? '切换浅色模式' : '切换深色模式'}
             title={isDarkTheme ? '切换浅色模式' : '切换深色模式'}
             onClick={onToggleDarkTheme}
           >
-            {isDarkTheme ? <Sun size={15} color="#F59E0B" /> : <Moon size={15} color="#6366F1" />}
+            {isDarkTheme ? (
+              <Sun size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+            ) : (
+              <Moon size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+            )}
           </button>
           <button className="goal-pill" onClick={onGoToProfile}>
-            <GoalIcon goal={profile.goal} size={13} />
+            <GoalIcon goal={profile.goal} size={15} />
             <span>{goalMeta.label}</span>
-            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-              · {profile.weightKg}kg
+            <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+              {profile.weightKg}kg
             </span>
           </button>
         </div>
       </div>
 
-      {/* Only show prominent alert banner when approaching limit or overeating */}
+      {/* Only show alert banner when approaching limit or overeating */}
       {statusType !== 'good' && (
         <div className={`status-banner ${statusType}`} role="status">
           {statusType === 'danger' ? (
-            <AlertTriangle size={19} style={{ flexShrink: 0, marginTop: 1 }} />
+            <AlertTriangle size={16} strokeWidth={1.5} style={{ flexShrink: 0, marginTop: 2 }} />
           ) : (
-            <Flame size={19} style={{ flexShrink: 0, marginTop: 1 }} />
+            <Flame size={16} strokeWidth={1.5} style={{ flexShrink: 0, marginTop: 2 }} />
           )}
           <div>
             <div className="status-banner-title">{statusTitle}</div>
@@ -278,13 +279,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* Hero calorie & macro card */}
       <div className="card hero-card">
         {statusType === 'good' && (
-          <div className="hero-status-pill">
-            <CheckCircle2 size={14} />
+          <div className="hero-meta-row">
             <span>
+              <span className="hero-status-dot" />
               {totals.calories === 0
-                ? `${goalMeta.label}计划 · 目标 ${effectiveTargetCalories} kcal · 蛋白 ${targets.protein}g`
-                : `状态良好 · 距上限还剩 ${Math.abs(diff)} kcal`}
+                ? `${goalMeta.label} · 预算 ${effectiveTargetCalories} kcal`
+                : `距上限剩余 ${Math.abs(diff)} kcal`}
             </span>
+            <span>蛋白目标 {targets.protein}g</span>
           </div>
         )}
         <div className="hero-grid">
@@ -298,7 +300,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <span className="stat-label">饮食摄入</span>
               <span
                 className="stat-num"
-                style={{ color: diff > 0 ? 'var(--danger)' : 'var(--primary-dark)' }}
+                style={{ color: diff > 0 ? 'var(--danger)' : 'var(--text)' }}
               >
                 {totals.calories} kcal
               </span>
@@ -307,7 +309,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <span className="stat-label">运动消耗</span>
               <span
                 className="stat-num"
-                style={{ color: exerciseBurn > 0 ? '#2563EB' : 'var(--text-muted)' }}
+                style={{ color: exerciseBurn > 0 ? 'var(--primary)' : 'var(--text-muted)' }}
               >
                 {exerciseBurn > 0 ? `-${exerciseBurn} kcal` : '未锻炼'}
               </span>
@@ -319,12 +321,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div className="macro-section">
           <div className="macro-protein-box">
             <div className="macro-row-head">
-              <span className="macro-name" style={{ color: '#059669' }}>
-                <MacroIcon type="protein" />
-                每日蛋白质目标
+              <span className="macro-name">
+                <MacroDot type="protein" />
+                蛋白质
               </span>
               <span className="macro-values">
-                <strong>{totals.protein}g</strong> / {targets.protein}g（{proteinPercent}%）
+                <strong>{totals.protein}g</strong> / {targets.protein}g · {proteinPercent}%
               </span>
             </div>
             <div className="progress-track">
@@ -332,50 +334,50 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 className="progress-fill"
                 style={{
                   width: `${proteinPercent}%`,
-                  background: 'linear-gradient(90deg, #10B981, #059669)',
+                  background: 'var(--primary)',
                 }}
               />
             </div>
             <div className="macro-tip">
               {proteinRemaining <= 0
-                ? '今日蛋白质已达标，肌肉修复与饱腹感充足'
-                : `还差 ${proteinRemaining}g 蛋白（约 ${Math.max(1, Math.round(proteinRemaining / 24))} 块100g鸡胸肉 或 ${Math.max(1, Math.round(proteinRemaining / 7))} 个鸡蛋）`}
+                ? '今日蛋白质已达标'
+                : `还差 ${proteinRemaining}g，约 ${Math.max(1, Math.round(proteinRemaining / 24))} 块100g鸡胸肉或 ${Math.max(1, Math.round(proteinRemaining / 7))} 个鸡蛋`}
             </div>
           </div>
 
           <div className="macro-sub-grid">
             <div className="macro-mini-card">
               <div className="macro-row-head">
-                <span className="macro-name" style={{ fontSize: 12, color: '#2563EB' }}>
-                  <MacroIcon type="carbs" />
+                <span className="macro-name" style={{ fontSize: 12 }}>
+                  <MacroDot type="carbs" />
                   碳水
                 </span>
                 <span className="macro-values">
                   <strong>{totals.carbs}</strong>/{targets.carbs}g
                 </span>
               </div>
-              <div className="progress-track" style={{ height: 6 }}>
+              <div className="progress-track">
                 <div
                   className="progress-fill"
-                  style={{ width: `${carbsPercent}%`, background: '#3B82F6' }}
+                  style={{ width: `${carbsPercent}%`, background: 'var(--blue)' }}
                 />
               </div>
             </div>
 
             <div className="macro-mini-card">
               <div className="macro-row-head">
-                <span className="macro-name" style={{ fontSize: 12, color: '#D97706' }}>
-                  <MacroIcon type="fat" />
+                <span className="macro-name" style={{ fontSize: 12 }}>
+                  <MacroDot type="fat" />
                   脂肪
                 </span>
                 <span className="macro-values">
                   <strong>{totals.fat}</strong>/{targets.fat}g
                 </span>
               </div>
-              <div className="progress-track" style={{ height: 6 }}>
+              <div className="progress-track">
                 <div
                   className="progress-fill"
-                  style={{ width: `${fatPercent}%`, background: '#F59E0B' }}
+                  style={{ width: `${fatPercent}%`, background: 'var(--amber)' }}
                 />
               </div>
             </div>
@@ -383,32 +385,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </div>
 
-      {/* Today's Workout Toggle & Burn Card ("今天有没有锻炼") */}
+      {/* Today's Workout Toggle & Burn Card */}
       <div className="card">
-        <div className="card-header" style={{ marginBottom: 10 }}>
+        <div className="card-header">
           <h3 className="card-title">
-            <Dumbbell size={16} color="#10B981" />
-            今天有没有锻炼？
+            <Dumbbell size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+            今日锻炼
           </h3>
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              padding: '3px 9px',
-              borderRadius: 999,
-              background: workedOut ? 'var(--primary-soft)' : 'var(--surface-soft)',
-              color: workedOut ? 'var(--primary-dark)' : 'var(--text-muted)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            {workedOut ? `已锻炼 · 消耗 ${exerciseBurn} kcal` : '休息日'}
+          <span style={{ fontSize: 12, color: workedOut ? 'var(--primary)' : 'var(--text-muted)' }}>
+            {workedOut ? `消耗 ${exerciseBurn} kcal` : '休息日'}
           </span>
         </div>
 
-        <div className="segment-group" style={{ marginBottom: workedOut ? 10 : 0 }}>
+        <div className="segment-group" style={{ marginBottom: workedOut ? 12 : 0 }}>
           <button
             className={`segment-btn ${!workedOut ? 'active' : ''}`}
-            style={{ fontSize: 13, padding: '9px 8px' }}
             onClick={() => {
               if (workedOut) {
                 dayWorkouts.forEach((w) => onDeleteWorkout(w.id));
@@ -419,15 +410,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </button>
           <button
             className={`segment-btn ${workedOut ? 'active' : ''}`}
-            style={{ fontSize: 13, padding: '9px 8px' }}
             onClick={onOpenWorkoutModal}
           >
-            {workedOut ? '+ 再记一项锻炼' : '+ 记录今日锻炼'}
+            {workedOut ? '再记一项锻炼' : '记录今日锻炼'}
           </button>
         </div>
 
         {workedOut && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {dayWorkouts.map((w) => (
               <div
                 key={w.id}
@@ -435,30 +425,29 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '8px 10px',
-                  borderRadius: 10,
+                  padding: '8px 12px',
+                  borderRadius: 8,
                   background: 'var(--surface-soft)',
                   border: '1px solid var(--border)',
                   fontSize: 13,
                 }}
               >
                 <div>
-                  <span style={{ fontWeight: 700 }}>{w.name}</span>
-                  <span style={{ color: 'var(--text-secondary)', marginLeft: 6, fontSize: 12 }}>
+                  <span style={{ fontWeight: 500 }}>{w.name}</span>
+                  <span style={{ color: 'var(--text-muted)', marginLeft: 8, fontSize: 12 }}>
                     {w.minutes} 分钟
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontWeight: 800, color: '#2563EB' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontWeight: 500, color: 'var(--primary)' }}>
                     -{w.caloriesBurned} kcal
                   </span>
                   <button
                     className="delete-btn"
-                    style={{ padding: 4 }}
                     aria-label={`删除 ${w.name}`}
                     onClick={() => onDeleteWorkout(w.id)}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={14} strokeWidth={1.5} />
                   </button>
                 </div>
               </div>
@@ -475,12 +464,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <span>将运动消耗自动抵扣到今日可吃额度</span>
+              <span>将运动消耗计入今日可吃额度</span>
               <input
                 type="checkbox"
                 checked={includeExercise}
                 onChange={onToggleIncludeExercise}
-                style={{ width: 16, height: 16, accentColor: '#10B981' }}
+                style={{ width: 16, height: 16, accentColor: 'var(--primary)' }}
               />
             </label>
           </div>
@@ -489,13 +478,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       {/* Water Intake Card */}
       <div className="card">
-        <div className="card-header" style={{ marginBottom: 8 }}>
+        <div className="card-header">
           <h3 className="card-title">
-            <Droplets size={16} color="#0EA5E9" />
-            今日饮水打卡
+            <Droplets size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+            今日饮水
           </h3>
           <span
-            style={{ fontSize: 13, fontWeight: 700, color: '#0284C7', cursor: 'pointer' }}
+            style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', cursor: 'pointer' }}
             onClick={() => setShowCustomWater((v) => !v)}
             title="点击自定义饮水量"
           >
@@ -503,53 +492,44 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </span>
         </div>
 
-        <div className="progress-track" style={{ height: 8, marginBottom: 10 }}>
+        <div className="progress-track" style={{ marginBottom: 12 }}>
           <div
             className="progress-fill"
             style={{
               width: `${waterPercent}%`,
-              background: 'linear-gradient(90deg, #38BDF8, #0284C7)',
+              background: 'var(--primary)',
             }}
           />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {workedOut
-                ? '锻炼日自动 +500ml 补水目标'
-                : `按体重 35ml/kg 推荐 (${waterPercent}%)`}
+                ? '锻炼日目标已加 500ml'
+                : `按 35ml/kg 推荐 · ${waterPercent}%`}
             </span>
             <button
               className={`chip ${showCustomWater ? 'active' : ''}`}
-              style={{ padding: '4px 10px', fontSize: 11 }}
               onClick={() => setShowCustomWater((v) => !v)}
             >
-              {showCustomWater ? '收起自定义' : '自定义 ml'}
+              {showCustomWater ? '收起' : '自定义'}
             </button>
           </div>
 
           <div className="chip-row">
             <button
               className="chip"
-              style={{ padding: '5px 9px' }}
               disabled={waterMl <= 0}
               onClick={() => onAdjustWater(-100)}
               aria-label="减少100毫升"
             >
-              <Minus size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
-              100ml
+              -100ml
             </button>
             {[100, 250, 350, 500].map((ml) => (
               <button
                 key={ml}
                 className="chip"
-                style={{
-                  padding: '5px 10px',
-                  background: ml >= 350 ? '#0284C7' : '#E0F2FE',
-                  color: ml >= 350 ? '#fff' : '#0369A1',
-                  borderColor: ml >= 350 ? '#0284C7' : '#BAE6FD',
-                }}
                 onClick={() => onAdjustWater(ml)}
               >
                 +{ml}ml
@@ -562,30 +542,24 @@ export const TodayView: React.FC<TodayViewProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
+                gap: 8,
                 background: 'var(--surface-soft)',
                 border: '1px solid var(--border)',
-                borderRadius: 12,
-                padding: '8px',
+                borderRadius: 10,
+                padding: 8,
               }}
             >
               <input
                 type="text"
                 inputMode="numeric"
                 className="input"
-                style={{ flex: 1, padding: '6px 9px', fontSize: 13, background: '#fff', minWidth: 0 }}
-                placeholder="输入任意毫升数，如 180 / 600"
+                style={{ flex: 1, minHeight: 34, padding: '4px 8px', fontSize: 13, minWidth: 0 }}
+                placeholder="输入毫升数"
                 value={customWaterInput}
                 onChange={(e) => setCustomWaterInput(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
               />
               <button
-                className="chip"
-                style={{
-                  padding: '6px 9px',
-                  background: '#0284C7',
-                  color: '#fff',
-                  borderColor: '#0284C7',
-                }}
+                className="chip active"
                 disabled={!Number(customWaterInput)}
                 onClick={() => {
                   const val = Number(customWaterInput);
@@ -595,11 +569,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   }
                 }}
               >
-                +加上
+                加上
               </button>
               <button
                 className="chip"
-                style={{ padding: '6px 9px', background: '#fff' }}
                 disabled={!Number(customWaterInput) || waterMl <= 0}
                 onClick={() => {
                   const val = Number(customWaterInput);
@@ -609,11 +582,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   }
                 }}
               >
-                -减去
+                减去
               </button>
               <button
                 className="chip"
-                style={{ padding: '6px 9px', background: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' }}
                 disabled={customWaterInput === ''}
                 onClick={() => {
                   const val = Number(customWaterInput);
@@ -631,64 +603,47 @@ export const TodayView: React.FC<TodayViewProps> = ({
       </div>
 
       {/* Customizable Daily Supplements Check-in Card */}
-      <div className="card" style={{ padding: '13px 16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            marginBottom: 10,
-          }}
-        >
+      <div className="card">
+        <div className="card-header">
+          <h3 className="card-title">
+            <Pill size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+            今日补剂
+          </h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span
-              className={`icon-badge ${checkedSupplementIds.length > 0 ? 'emerald' : 'amber'}`}
-            >
-              <Pill size={15} />
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {checkedSupplementIds.length}/{supplements.length}
             </span>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
-                今日补剂打卡
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                已打卡 {checkedSupplementIds.length} / {supplements.length} 项
-              </div>
-            </div>
+            <button
+              className={`chip ${showManageSupps ? 'active' : ''}`}
+              onClick={() => setShowManageSupps((v) => !v)}
+            >
+              {showManageSupps ? '完成' : '编辑'}
+            </button>
           </div>
-
-          <button
-            className={`chip ${showManageSupps ? 'active' : ''}`}
-            style={{ padding: '4px 10px', fontSize: 11 }}
-            onClick={() => setShowManageSupps((v) => !v)}
-          >
-            {showManageSupps ? '完成' : '+ 自定义补剂'}
-          </button>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {supplements.map((item) => {
             const checked = checkedSupplementIds.includes(item.id);
             return (
               <div
                 key={item.id}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
                 <button
                   className={`chip ${checked ? 'active' : ''}`}
-                  style={{ padding: '6px 12px', fontSize: 12 }}
                   onClick={() => onToggleSupplement(item.id)}
                 >
-                  {checked ? `✓ ${item.name}` : item.name}
+                  {item.name}
                 </button>
                 {showManageSupps && supplements.length > 1 && (
                   <button
                     className="icon-btn"
-                    style={{ width: 22, height: 22, color: 'var(--danger)' }}
+                    style={{ width: 24, height: 24, color: 'var(--danger)' }}
                     aria-label={`删除补剂 ${item.name}`}
                     onClick={() => onRemoveSupplement(item.id)}
                   >
-                    <X size={13} />
+                    <X size={14} strokeWidth={1.5} />
                   </button>
                 )}
               </div>
@@ -697,11 +652,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
 
         {showManageSupps && (
-          <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <input
               className="input"
-              style={{ flex: 1, padding: '7px 10px', fontSize: 13 }}
-              placeholder="新增常吃补剂，如：维D3 / 益生菌 / 钙片..."
+              style={{ flex: 1, minHeight: 36, padding: '6px 10px', fontSize: 13 }}
+              placeholder="新增补剂名称"
               value={newSuppName}
               onChange={(e) => setNewSuppName(e.target.value)}
               onKeyDown={(e) => {
@@ -713,7 +668,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             />
             <button
               className="btn btn-primary"
-              style={{ padding: '7px 12px', fontSize: 12 }}
+              style={{ height: 36, padding: '0 14px', fontSize: 13 }}
               disabled={!newSuppName.trim()}
               onClick={() => {
                 if (newSuppName.trim()) {
@@ -731,43 +686,35 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* Quick actions */}
       <div className="quick-actions">
         <button className="btn btn-primary" onClick={() => onOpenPhotoModal()}>
-          <Camera size={18} />
+          <Camera size={16} strokeWidth={1.5} />
           拍照识热量
         </button>
         <button className="btn btn-secondary" onClick={() => onOpenSearchModal()}>
-          <Search size={17} />
+          <Search size={16} strokeWidth={1.5} />
           搜食物记录
         </button>
       </div>
 
-      {/* Previously Eaten 1-Tap Quick Re-Add Strip (免重复识图) */}
+      {/* Previously Eaten 1-Tap Quick Re-Add Strip */}
       {recentFoods.length > 0 && (
-        <div className="card" style={{ padding: '13px 14px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              marginBottom: 8,
-            }}
-          >
-            <div className="card-title" style={{ fontSize: 14 }}>
-              <History size={15} color="#10B981" />
-              吃过的食物 · 一键再吃
-            </div>
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">
+              <History size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+              吃过的食物
+            </h3>
             <select
               aria-label="一键添加目标餐次"
               value={quickAddMeal}
               onChange={(e) => setQuickAddMeal(e.target.value as MealType)}
               style={{
                 fontSize: 12,
-                fontWeight: 700,
-                padding: '3px 8px',
-                borderRadius: 999,
+                fontWeight: 500,
+                padding: '4px 8px',
+                borderRadius: 6,
                 border: '1px solid var(--border)',
                 background: 'var(--surface-soft)',
-                color: 'var(--primary-dark)',
+                color: 'var(--text-secondary)',
                 outline: 'none',
               }}
             >
@@ -779,7 +726,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </select>
           </div>
 
-          <div className="chip-row" style={{ gap: 8 }}>
+          <div className="chip-row">
             {recentFoods.map(({ entry }) => (
               <button
                 key={`${entry.name}-${entry.grams}-${entry.calories}`}
@@ -789,21 +736,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   flexDirection: 'column',
                   alignItems: 'flex-start',
                   gap: 2,
-                  padding: '8px 11px',
-                  borderRadius: 12,
+                  padding: '8px 12px',
+                  borderRadius: 10,
                   border: '1px solid var(--border)',
                   background: 'var(--surface-soft)',
                   cursor: 'pointer',
                   flexShrink: 0,
                   minWidth: 112,
-                  maxWidth: 156,
+                  maxWidth: 160,
                   textAlign: 'left',
                 }}
               >
                 <div
                   style={{
                     fontSize: 13,
-                    fontWeight: 700,
+                    fontWeight: 500,
                     color: 'var(--text)',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -811,10 +758,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     width: '100%',
                   }}
                 >
-                  + {entry.name}
+                  {entry.name}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                  {entry.grams}g · <strong style={{ color: 'var(--primary-dark)' }}>{entry.calories}</strong> kcal
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {entry.grams}g · {entry.calories} kcal
                 </div>
               </button>
             ))}
@@ -875,7 +822,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         />
                       ) : (
                         <div className="food-thumb-placeholder">
-                          <MealIcon mealType={mealType} size={18} badge={false} />
+                          <MealIcon mealType={mealType} size={16} />
                         </div>
                       )}
                       <div
@@ -887,13 +834,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         <div className="food-name-line">
                           <span className="food-name">{entry.name}</span>
                           {(entry.source === 'ai-photo' || entry.source === 'demo-photo') && (
-                            <span className="badge-ai">
-                              <Sparkles
-                                size={10}
-                                style={{ verticalAlign: '-1px', marginRight: 2 }}
-                              />
-                              {entry.source === 'ai-photo' ? 'AI识图' : '演示'}
-                            </span>
+                            <span className="badge-ai">AI</span>
                           )}
                         </div>
                         <div className="food-meta" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -907,12 +848,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                             }}
                             style={{
                               fontSize: 11,
-                              fontWeight: 700,
-                              padding: '1px 5px',
-                              borderRadius: 6,
+                              fontWeight: 500,
+                              padding: '1px 6px',
+                              borderRadius: 4,
                               border: '1px solid var(--border)',
-                              background: '#fff',
-                              color: 'var(--primary-dark)',
+                              background: 'var(--surface-soft)',
+                              color: 'var(--text-secondary)',
                               cursor: 'pointer',
                             }}
                           >

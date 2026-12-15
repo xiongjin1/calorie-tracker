@@ -145,9 +145,9 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3 className="modal-title">🍽️ 记录食物</h3>
+          <h3 className="modal-title">记录食物</h3>
           <button className="icon-btn" onClick={onClose} aria-label="关闭">
-            <X size={20} />
+            <X size={18} strokeWidth={1.5} />
           </button>
         </div>
 
@@ -160,7 +160,7 @@ export const FoodSearchModal: React.FC<FoodSearchModalProps> = ({
                 className={`chip ${mealType === m ? 'active' : ''}`}
                 onClick={() => setMealType(m)}
               >
-                {MEAL_CONFIG[m].emoji} {MEAL_CONFIG[m].label}
+                {MEAL_CONFIG[m].label}
               </button>
             ))}
           </div>

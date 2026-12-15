@@ -197,17 +197,13 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Scale size={17} color="#10B981" />
-            体重记录与 BMI 趋势
+            <Scale size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+            体重与 BMI 趋势
           </h2>
           <span
             style={{
               fontSize: 12,
-              fontWeight: 700,
-              padding: '3px 9px',
-              borderRadius: 999,
-              background: 'var(--surface-soft)',
-              border: '1px solid var(--border)',
+              fontWeight: 500,
               color: bmiColor,
             }}
           >
@@ -365,8 +361,8 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="empty-meal" style={{ background: 'var(--surface-soft)', borderRadius: 12 }}>
-            再记录 1 天以上的体重，即可自动生成体重变化折线图 📈（中国成人 BMI 正常范围：18.5 - 23.9）
+          <div className="empty-meal" style={{ background: 'var(--surface-soft)', borderRadius: 10 }}>
+            再记录 1 天以上的体重即可生成变化曲线（中国成人 BMI 正常范围 18.5 - 23.9）
           </div>
         )}
       </div>
@@ -375,7 +371,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            <Award size={17} color="#F59E0B" />
+            <Award size={16} strokeWidth={1.5} color="var(--text-secondary)" />
             近 7 天饮食与运动周报
           </h2>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -383,24 +379,24 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
           </span>
         </div>
 
-        <div className="form-grid-2" style={{ marginBottom: 14 }}>
-          <div className="target-box" style={{ textAlign: 'left', padding: '11px 12px' }}>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>日均摄入热量</div>
-            <div style={{ fontSize: 18, fontWeight: 800, marginTop: 3 }}>
-              {weekStats.avgKcal} <span style={{ fontSize: 11, fontWeight: 600 }}>kcal</span>
+        <div className="form-grid-2" style={{ marginBottom: 12 }}>
+          <div className="target-box" style={{ textAlign: 'left', padding: 12 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>日均摄入热量</div>
+            <div style={{ fontSize: 20, fontWeight: 500, marginTop: 4 }}>
+              {weekStats.avgKcal} <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>kcal</span>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-              超标天数：{weekStats.overDays} 天
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              超标 {weekStats.overDays} 天
             </div>
           </div>
 
-          <div className="target-box" style={{ textAlign: 'left', padding: '11px 12px' }}>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>日均蛋白质 / 达标率</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#059669', marginTop: 3 }}>
+          <div className="target-box" style={{ textAlign: 'left', padding: 12 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>日均蛋白质</div>
+            <div style={{ fontSize: 20, fontWeight: 500, color: 'var(--primary)', marginTop: 4 }}>
               {weekStats.avgProtein}g
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-              达标（≥90%）：{weekStats.proteinHitDays}/{Math.max(1, weekStats.recordedCount)} 天
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              达标 {weekStats.proteinHitDays}/{Math.max(1, weekStats.recordedCount)} 天
             </div>
           </div>
         </div>
@@ -410,23 +406,23 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'var(--blue-soft)',
-            border: '1px solid #BFDBFE',
-            borderRadius: 12,
+            background: 'var(--surface-soft)',
+            border: '1px solid var(--border)',
+            borderRadius: 10,
             padding: '10px 12px',
-            marginBottom: 14,
-            fontSize: 12.5,
-            color: '#1E40AF',
+            marginBottom: 16,
+            fontSize: 12,
+            color: 'var(--text-secondary)',
             gap: 8,
             flexWrap: 'wrap',
           }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
-            <Dumbbell size={15} />
-            锻炼 {weekStats.workoutDays} 天（消耗 {weekStats.totalBurned} kcal）
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500, color: 'var(--text)' }}>
+            <Dumbbell size={15} strokeWidth={1.5} color="var(--text-secondary)" />
+            锻炼 {weekStats.workoutDays} 天 · 消耗 {weekStats.totalBurned} kcal
           </span>
-          <span style={{ fontWeight: 800, color: '#059669' }}>
-            💊 补剂打卡 {weekStats.supplementDays}/7 天
+          <span style={{ fontWeight: 500, color: 'var(--primary)' }}>
+            补剂打卡 {weekStats.supplementDays}/7 天
           </span>
         </div>
 

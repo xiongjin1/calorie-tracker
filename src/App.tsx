@@ -176,11 +176,11 @@ export default function App() {
     const newTotal = selectedDayCalories + addedKcal;
     if (newTotal > effectiveTargetCalories) {
       showToast(
-        `已记录 +${addedKcal} kcal，今日已超标 ${newTotal - effectiveTargetCalories} kcal！`
+        `已记录 +${addedKcal} kcal，超出今日目标 ${newTotal - effectiveTargetCalories} kcal`
       );
     } else {
       showToast(
-        `已记录 +${addedKcal} kcal，今日还可摄入 ${effectiveTargetCalories - newTotal} kcal`
+        `已记录 +${addedKcal} kcal，剩余 ${effectiveTargetCalories - newTotal} kcal`
       );
     }
   };
@@ -245,7 +245,7 @@ export default function App() {
     saveSupplementLogs(next);
     const item = supplements.find((s) => s.id === supplementId);
     if (item) {
-      showToast(exists ? `已取消「${item.name}」打卡` : `💊 已打卡「${item.name}」`);
+      showToast(exists ? `已取消「${item.name}」打卡` : `已打卡「${item.name}」`);
     }
   };
 
@@ -322,7 +322,7 @@ export default function App() {
       ];
       setFavorites(next);
       saveFavorites(next);
-      showToast(`⭐ 已收藏「${entry.name}」到常用餐单`);
+      showToast(`已收藏「${entry.name}」到常用餐单`);
     }
   };
 
@@ -337,7 +337,7 @@ export default function App() {
     const next = [entry, ...workouts];
     setWorkouts(next);
     saveWorkouts(next);
-    showToast(`🏋️ 锻炼打卡成功！消耗 ${entry.caloriesBurned} kcal`);
+    showToast(`锻炼打卡完成，消耗 ${entry.caloriesBurned} kcal`);
   };
 
   const handleDeleteWorkout = (id: string) => {
@@ -362,9 +362,9 @@ export default function App() {
     setWater(next);
     saveWater(next);
     if (deltaMl > 0) {
-      showToast(`💧 饮水 +${deltaMl}ml（今日累计 ${nextVal}ml）`);
+      showToast(`饮水 +${deltaMl}ml，今日累计 ${nextVal}ml`);
     } else if (deltaMl < 0) {
-      showToast(`💧 饮水 ${deltaMl}ml（今日累计 ${nextVal}ml）`);
+      showToast(`饮水 ${deltaMl}ml，今日累计 ${nextVal}ml`);
     }
   };
 
@@ -373,7 +373,7 @@ export default function App() {
     const next = { ...water, [selectedDate]: nextVal };
     setWater(next);
     saveWater(next);
-    showToast(`💧 今日饮水总量已设为 ${nextVal}ml`);
+    showToast(`今日饮水总量已设为 ${nextVal}ml`);
   };
 
   const handleLogWeight = (weightKg: number, date: string) => {
@@ -385,7 +385,7 @@ export default function App() {
     saveWeights(next);
     // Sync current weight in profile so formulas stay up to date
     handleUpdateProfile({ ...profile, weightKg });
-    showToast(`⚖️ 已记录今日体重 ${weightKg}kg，并同步更新目标公式`);
+    showToast(`已记录今日体重 ${weightKg}kg，目标公式已同步`);
   };
 
   const handleUpdateTargetWeight = (targetWeightKg: number) => {
@@ -461,7 +461,7 @@ export default function App() {
         setFavorites(parsed.favorites);
         saveFavorites(parsed.favorites);
       }
-      showToast('✅ 备份数据已成功恢复！');
+      showToast('备份数据已恢复');
     } catch {
       showToast('导入失败：请选择有效的轻卡记 JSON 备份文件');
     }
